@@ -149,13 +149,26 @@ function pontoSobreSegmento(point, a, b) {
     const [x1, y1] = a;
     const [x2, y2] = b;
 
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lengthSquared = dx * dx + dy * dy;
+
+    // Anel GeoJSON pode conter vértices consecutivos repetidos.
+    // Um segmento de comprimento zero não pode ser considerado
+    // sobreposto por qualquer ponto do mapa.
+    const tolerancia = 1e-12;
+    if (lengthSquared <= tolerancia * tolerancia) {
+        const distancia2 = (x - x1) ** 2 + (y - y1) ** 2;
+        return distancia2 <= tolerancia * tolerancia;
+    }
+
     const cross =
-        (x - x1) * (y2 - y1) -
-        (y - y1) * (x2 - x1);
+        (x - x1) * dy -
+        (y - y1) * dx;
 
     const escala = Math.max(
         1,
-        Math.abs(x2 - x1) + Math.abs(y2 - y1)
+        Math.abs(dx) + Math.abs(dy)
     );
 
     if (Math.abs(cross) > 1e-10 * escala) {
@@ -163,14 +176,10 @@ function pontoSobreSegmento(point, a, b) {
     }
 
     const dot =
-        (x - x1) * (x2 - x1) +
-        (y - y1) * (y2 - y1);
+        (x - x1) * dx +
+        (y - y1) * dy;
 
     if (dot < -1e-10) return false;
-
-    const lengthSquared =
-        (x2 - x1) ** 2 +
-        (y2 - y1) ** 2;
 
     return dot <= lengthSquared + 1e-10;
 }
