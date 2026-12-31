@@ -1,7 +1,7 @@
 "use strict";
 
 /* =========================================================
-   ONDE ESTOU - APOIO | VERSÃO 2.4
+   ONDE ESTOU - APOIO | VERSÃO 2.5
    Bairro identificado pelo Photon, com Nominatim como alternativa.
    Arquivo: app.js
    Dependência: ./bairros-volta-redonda.geojson
@@ -53,7 +53,11 @@ const state = {
     poiTimer: null,
     wakeLock: null,
     bairros: null,
-    bairrosStatus: "carregando"
+    bairrosStatus: "carregando",
+    bairroCandidato: "",
+    bairroContagem: 0,
+    bairroConfirmado: "",
+    bairroAncora: null
 };
 
 /* 1. DISTÂNCIA */
@@ -263,25 +267,68 @@ function identificarBairro(lat, lon) {
 }
 
 function atualizarBairroPelaCoordenada() {
-    if (!state.position) return;
+    if (!state.position || !state.bairros) return;
 
-    const district = identificarBairro(
-        state.position.lat,
-        state.position.lon
-    );
+    const p = state.position;
+    const district = identificarBairro(p.lat, p.lon);
+    const accuracy = Number(p.accuracy);
 
-    state.address.district =
-        district || "Bairro não confirmado";
+    // Leituras imprecisas não alteram o bairro confirmado.
+    if (!district || !Number.isFinite(accuracy) || accuracy > 60) {
+        if (!state.bairroConfirmado) {
+            state.address.district = "Bairro não confirmado";
+            montarEnderecoCompleto();
+            renderPosition();
+        }
+        console.info("Bairro aguardando GPS mais preciso:", {
+            candidato: district || "fora da malha",
+            precisao: accuracy,
+            confirmado: state.bairroConfirmado || "nenhum"
+        });
+        return;
+    }
 
+    if (district === state.bairroCandidato) {
+        state.bairroContagem += 1;
+    } else {
+        state.bairroCandidato = district;
+        state.bairroContagem = 1;
+    }
+
+    if (!state.bairroConfirmado) {
+        if (state.bairroContagem >= 3) {
+            state.bairroConfirmado = district;
+            state.bairroAncora = { lat: p.lat, lon: p.lon };
+        }
+    } else if (district !== state.bairroConfirmado) {
+        const deslocamento = state.bairroAncora
+            ? distanceMeters(state.bairroAncora, p)
+            : 0;
+
+        // Evita alternância na divisa: só troca após deslocamento
+        // real e três leituras consecutivas no novo polígono.
+        if (deslocamento >= 150 && state.bairroContagem >= 3) {
+            state.bairroConfirmado = district;
+            state.bairroAncora = { lat: p.lat, lon: p.lon };
+        }
+    } else {
+        state.bairroAncora = state.bairroAncora || { lat: p.lat, lon: p.lon };
+    }
+
+    state.address.district = state.bairroConfirmado || "Bairro não confirmado";
     montarEnderecoCompleto();
     renderPosition();
 
-    console.info(
-        "Bairro identificado pela malha IBGE:",
-        state.address.district
-    );
+    console.info("Validação do bairro pela malha IBGE:", {
+        candidato: district,
+        leituras: state.bairroContagem,
+        precisao: Math.round(accuracy),
+        confirmado: state.address.district,
+        deslocamentoDaAncora: state.bairroAncora
+            ? Math.round(distanceMeters(state.bairroAncora, p))
+            : 0
+    });
 }
-
 function montarEnderecoCompleto() {
     state.address.full = [
         state.address.street,
@@ -575,11 +622,7 @@ async function reverseGeocode() {
 
     // Recalcula o bairro pela coordenada GPS atual e não aceita
     // que o geocodificador reverso substitua esse resultado.
-    const bairroIBGE = identificarBairro(
-        currentPosition.lat,
-        currentPosition.lon
-    );
-    state.address.district = bairroIBGE || "Bairro não confirmado";
+    atualizarBairroPelaCoordenada();
 
     montarEnderecoCompleto();
 
@@ -1161,7 +1204,7 @@ document.addEventListener(
 
 async function initApp() {
     console.log(
-        "Onde Estou - Apoio V2.3 iniciado."
+        "Onde Estou - Apoio V2.5 iniciado."
     );
 
     initMap();
