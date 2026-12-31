@@ -1,8 +1,8 @@
 "use strict";
 
 /* =========================================================
-   ONDE ESTOU - APOIO | VERSÃO 2.3
-   Bairro identificado por polígonos oficiais do IBGE 2022.
+   ONDE ESTOU - APOIO | VERSÃO 2.4
+   Bairro identificado pelo Photon, com Nominatim como alternativa.
    Arquivo: app.js
    Dependência: ./bairros-volta-redonda.geojson
    ========================================================= */
@@ -16,9 +16,9 @@ const setText = (id, value) => {
 
 const CONFIG = {
     raioReferencias: 1000,
-    intervaloEndereco: 30000,
+    intervaloEndereco: 5000,
     intervaloReferencias: 60000,
-    deslocamentoEndereco: 40,
+    deslocamentoEndereco: 100,
     deslocamentoReferencias: 100,
     zoomMapa: 17,
     idioma: "pt-BR",
@@ -480,172 +480,117 @@ async function reverseGeocode() {
     const p = state.position;
     if (!p) return;
 
-    if (
-        Date.now() - state.lastReverseAt <
-        CONFIG.intervaloEndereco
-    ) {
-        return;
-    }
-
-    if (
-        state.lastReversePosition &&
-        distanceMeters(p, state.lastReversePosition) <
-        CONFIG.deslocamentoEndereco
-    ) {
-        return;
-    }
+    if (Date.now() - state.lastReverseAt < CONFIG.intervaloEndereco) return;
+    if (state.lastReversePosition &&
+        distanceMeters(p, state.lastReversePosition) < CONFIG.deslocamentoEndereco) return;
 
     const requestId = ++state.reverseRequest;
+    const requestPosition = { lat: p.lat, lon: p.lon };
 
-    const requestPosition = {
-        lat: p.lat,
-        lon: p.lon
-    };
+    let address = null;
+    let source = "";
 
-    const url = new URL(
-        "https://nominatim.openstreetmap.org/reverse"
-    );
-
-    url.search = new URLSearchParams({
-        format: "jsonv2",
-        lat: String(p.lat),
-        lon: String(p.lon),
-        zoom: "18",
-        addressdetails: "1"
-    }).toString();
-
+    // Photon é a fonte primária, como no aplicativo original.
     try {
-        const response = await fetch(url.toString(), {
-            headers: {
-                "Accept-Language": CONFIG.idioma
-            }
-        });
+        const url = new URL("https://photon.komoot.io/reverse");
+        url.search = new URLSearchParams({
+            lat: String(p.lat),
+            lon: String(p.lon),
+            lang: "pt"
+        }).toString();
 
-        if (!response.ok) {
-            throw new Error(
-                `Nominatim HTTP ${response.status}`
-            );
-        }
+        const response = await fetch(url.toString(), {
+            headers: { "Accept-Language": CONFIG.idioma }
+        });
+        if (!response.ok) throw new Error(`Photon HTTP ${response.status}`);
 
         const data = await response.json();
+        const feature = data.features && data.features[0];
+        if (!feature || !feature.properties) throw new Error("Photon sem resultado");
 
-        if (requestId !== state.reverseRequest) return;
+        const a = feature.properties;
+        const coords = feature.geometry && feature.geometry.coordinates || [];
+        const featurePosition = { lat: coords[1], lon: coords[0] };
 
-        if (!data || !data.address) {
-            throw new Error("Endereço não encontrado");
-        }
+        address = {
+            street: a.street || (a.osm_key === "highway" ? a.name : "") || "",
+            number: a.housenumber && Number.isFinite(featurePosition.lat) &&
+                distanceMeters(featurePosition, requestPosition) < 60
+                    ? a.housenumber : "",
+            district: a.district || a.locality || "",
+            city: a.city || a.town || a.county || ""
+        };
 
-        const a = data.address;
+        if (!address.street && !address.district) throw new Error("Photon sem dados úteis");
+        source = "Photon";
 
-        console.group("DIAGNÓSTICO NOMINATIM - ONDE ESTOU");
-        console.log(
-            "Coordenadas consultadas:",
-            requestPosition
-        );
-        console.log(
-            "Endereço completo:",
-            data.display_name
-        );
-        console.log(
-            "Resposta JSON completa:",
-            data
-        );
-        console.groupEnd();
+    } catch (photonError) {
+        console.warn("Photon indisponível; usando Nominatim como alternativa.", photonError);
 
-        const street =
-            a.road ||
-            a.pedestrian ||
-            a.footway ||
-            a.path ||
-            a.residential ||
-            a.cycleway ||
-            a.street ||
-            "Via não identificada";
+        try {
+            const url = new URL("https://nominatim.openstreetmap.org/reverse");
+            url.search = new URLSearchParams({
+                format: "jsonv2",
+                lat: String(p.lat),
+                lon: String(p.lon),
+                zoom: "18",
+                addressdetails: "1",
+                "accept-language": "pt-BR"
+            }).toString();
 
-        const number = a.house_number || "";
+            const response = await fetch(url.toString(), {
+                headers: { "Accept-Language": CONFIG.idioma }
+            });
+            if (!response.ok) throw new Error(`Nominatim HTTP ${response.status}`);
 
-        const city =
-            a.city ||
-            a.town ||
-            a.village ||
-            a.municipality ||
-            a.county ||
-            "";
+            const data = await response.json();
+            const a = data.address || {};
 
-        const currentPosition = state.position;
+            address = {
+                street: a.road || a.pedestrian || a.footway || a.path ||
+                    a.residential || a.cycleway || a.street || "",
+                number: a.house_number || "",
+                district: a.suburb || a.neighbourhood || a.quarter ||
+                    a.city_district || "",
+                city: a.city || a.town || a.village || a.municipality ||
+                    a.county || ""
+            };
+            source = "Nominatim";
 
-        if (
-            !currentPosition ||
-            distanceMeters(
-                requestPosition,
-                currentPosition
-            ) > 100
-        ) {
+        } catch (nominatimError) {
+            console.warn("Falha nas consultas de endereço.", nominatimError);
+            if (requestId === state.reverseRequest) {
+                setText("statusEndereco", "Endereço temporariamente indisponível. As coordenadas GPS continuam disponíveis.");
+            }
             return;
         }
-
-        state.address.street = street;
-        state.address.number = number;
-        state.address.city = city;
-
-        // O bairro vem exclusivamente do polígono IBGE.
-        state.address.district =
-            identificarBairro(
-                requestPosition.lat,
-                requestPosition.lon
-            ) || "Bairro não confirmado";
-
-        montarEnderecoCompleto();
-
-        state.lastReverseAt = Date.now();
-        state.lastReversePosition = requestPosition;
-
-        renderPosition();
-
-        if (state.voiceOn) {
-            speakAddress();
-        }
-
-        setText(
-            "statusEndereco",
-            state.bairros
-                ? "Rua e número estimados pelo OpenStreetMap; bairro identificado pela malha IBGE 2022."
-                : "Endereço estimado pelo OpenStreetMap. Base territorial de bairros indisponível."
-        );
-
-        console.log(
-            "Endereço exibido:",
-            state.address
-        );
-
-    } catch (error) {
-        console.warn(
-            "Falha na consulta de endereço:",
-            error
-        );
-
-        if (requestId === state.reverseRequest) {
-            state.lastReverseAt = Date.now();
-
-            setText("rua", "Endereço não confirmado");
-            setText("altura", "");
-
-            setText(
-                "bairro",
-                identificarBairro(
-                    requestPosition.lat,
-                    requestPosition.lon
-                ) || "Bairro não confirmado"
-            );
-
-            setText("cidade", "");
-
-            setText(
-                "statusEndereco",
-                "As coordenadas GPS continuam disponíveis."
-            );
-        }
     }
+
+    if (requestId !== state.reverseRequest) return;
+
+    const currentPosition = state.position;
+    if (!currentPosition || distanceMeters(requestPosition, currentPosition) > 100) return;
+
+    state.address.street = address.street || "Via não identificada";
+    state.address.number = address.number || "";
+    state.address.district = address.district || "Bairro não confirmado";
+    state.address.city = address.city || "";
+
+    montarEnderecoCompleto();
+
+    state.lastReverseAt = Date.now();
+    state.lastReversePosition = requestPosition;
+
+    renderPosition();
+    if (state.voiceOn) speakAddress();
+
+    setText("statusEndereco", `Rua e bairro estimados pelo OpenStreetMap (${source}).`);
+
+    console.info("Endereço identificado:", {
+        coordenadas: requestPosition,
+        fonte: source,
+        endereco: state.address
+    });
 }
 
 /* 9. CONSULTA OVERPASS */
