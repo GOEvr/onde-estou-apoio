@@ -882,13 +882,26 @@ async function searchNearbyPoints() {
                     item.meters <= CONFIG.raioReferencias
             );
 
-        const unique = [
+        const allUnique = [
             ...new Map(
                 items.map(item => [item.id, item])
             ).values()
-        ]
-            .sort((a, b) => Number(b.isRoad) - Number(a.isRoad) || a.meters - b.meters)
-            .slice(0, 10);
+        ];
+
+        // Exibe somente a via mais próxima; os demais pontos seguem
+        // ordenados por distância, como na versão anterior.
+        const nearestRoad = allUnique
+            .filter(item => item.isRoad)
+            .sort((a, b) => a.meters - b.meters)[0];
+
+        const otherReferences = allUnique
+            .filter(item => !item.isRoad)
+            .sort((a, b) => a.meters - b.meters);
+
+        const unique = [
+            ...(nearestRoad ? [nearestRoad] : []),
+            ...otherReferences
+        ].slice(0, 10);
 
         const ul = $("refs");
         if (!ul) return;
