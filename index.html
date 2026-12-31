@@ -12,56 +12,53 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icone-192.png">
   <link rel="icon" href="icone-192.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2.8.0">
   <script defer src="app.js?v=2.7.0"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand-mark" aria-hidden="true">OE</div>
-    <div class="brand-copy"><strong>ONDE ESTOU</strong><span>APOIO · LOCALIZAÇÃO</span></div>
+    <div class="brand-copy"><strong>ONDE ESTOU</strong><span>APOIO</span></div>
     <div id="gps" class="gps-pill" role="status" aria-live="polite"><i></i><span id="gpsTxt">Procurando GPS…</span></div>
   </header>
 
   <div id="aviso" class="alert" role="alert" hidden></div>
-
   <aside id="inst" class="install-note" hidden>
-    <div><strong>Tenha acesso rápido</strong><p>Adicione o aplicativo à tela inicial do celular.</p></div>
+    <div><strong>Acesso rápido</strong><p>Adicione à tela inicial do celular.</p></div>
     <button id="bFecharInst" class="icon-button" type="button" aria-label="Fechar">×</button>
   </aside>
 
   <main>
     <section class="location-card" aria-live="polite">
-      <div class="eyebrow">VOCÊ ESTÁ EM</div>
+      <div class="eyebrow">SUA LOCALIZAÇÃO</div>
       <h1 id="bairro">Localizando bairro…</h1>
       <p id="rua" class="street">Aguardando localização…</p>
       <p id="altura" class="number"></p>
-      <div class="location-meta"><span id="cidade">Volta Redonda · RJ</span><span class="accuracy"><span class="dot"></span> GPS <b id="precisao">—</b></span></div>
+      <div class="location-meta"><span id="cidade">Volta Redonda · RJ</span><span class="accuracy"><span class="dot"></span><b id="precisao">GPS —</b></span></div>
       <p id="statusEndereco" class="status-endereco">Obtendo endereço pela localização do aparelho.</p>
     </section>
 
-    <section class="movement-card" aria-label="Deslocamento">
-      <div class="movement-heading"><span class="eyebrow">DESLOCAMENTO</span><span id="vel" class="speed">PARADO</span></div>
-      <div class="movement-grid">
-        <div><span class="field-label">SENTIDO</span><strong id="sentido">Aguardando GPS</strong></div>
-        <div class="prediction"><span class="field-label">PRÓXIMO BAIRRO</span><strong id="previsao">Aguardando GPS</strong></div>
-      </div>
+    <section class="movement-card" aria-label="Informações de deslocamento">
+      <div class="movement-item"><span class="field-label">MOVIMENTO</span><strong id="vel" class="speed">PARADO</strong></div>
+      <div class="movement-item"><span class="field-label">SENTIDO</span><strong id="sentido">Aguardando GPS</strong></div>
+      <div class="movement-item next"><span class="field-label">PRÓXIMO BAIRRO</span><strong id="previsao">Aguardando GPS</strong></div>
     </section>
 
     <section class="actions" aria-label="Ações rápidas">
-      <button id="bPanico" class="panic-button" type="button"><span class="panic-icon">!</span><span><b>PRECISO DE APOIO</b><small>Enviar minha localização pelo WhatsApp</small></span><span class="action-arrow">›</span></button>
+      <button id="bPanico" class="panic-button" type="button"><span class="panic-icon">!</span><span><b>PRECISO DE APOIO</b><small>Compartilhar localização pelo WhatsApp</small></span><span class="action-arrow">›</span></button>
       <div class="secondary-actions">
-        <button id="bCopiar" class="action-button" type="button"><span class="action-symbol">▣</span> Copiar localização</button>
-        <button id="bMapa" class="action-button" type="button"><span class="action-symbol">↗</span> Abrir no mapa</button>
-        <button id="bVoz" class="action-button voice-button" type="button" aria-pressed="false"><span class="action-symbol">◖</span> Voz desligada</button>
+        <button id="bCopiar" class="action-button" type="button"><span class="action-symbol">▣</span>Copiar</button>
+        <button id="bMapa" class="action-button" type="button"><span class="action-symbol">↗</span>Mapa</button>
+        <button id="bVoz" class="action-button voice-button" type="button" aria-pressed="false"><span class="action-symbol">◖</span>Voz desligada</button>
       </div>
     </section>
 
     <section id="refsBox" class="references">
-      <div class="section-title"><div><span class="eyebrow">AO REDOR</span><h2>Pontos de referência</h2></div><span class="range-label">RAIO DE 1 KM</span></div>
+      <div class="section-title"><h2>REFERÊNCIAS PRÓXIMAS</h2><span class="range-label">ATÉ 1 KM</span></div>
       <ul id="refs" aria-live="polite"><li class="muted">Aguardando localização GPS…</li></ul>
     </section>
   </main>
 
-  <footer><span id="coord">Coordenadas aguardando GPS</span><span>Dados © OpenStreetMap</span></footer>
+  <footer><span id="coord">Coordenadas aguardando GPS</span><span>© OpenStreetMap</span></footer>
 </body>
 </html>
