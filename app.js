@@ -567,10 +567,19 @@ async function reverseGeocode() {
     const currentPosition = state.position;
     if (!currentPosition || distanceMeters(requestPosition, currentPosition) > 100) return;
 
+    // Photon/Nominatim fornecem rua, número e município.
+    // O bairro é responsabilidade exclusiva da malha territorial IBGE.
     state.address.street = address.street || "Via não identificada";
     state.address.number = address.number || "";
-    state.address.district = address.district || "Bairro não confirmado";
     state.address.city = address.city || "";
+
+    // Recalcula o bairro pela coordenada GPS atual e não aceita
+    // que o geocodificador reverso substitua esse resultado.
+    const bairroIBGE = identificarBairro(
+        currentPosition.lat,
+        currentPosition.lon
+    );
+    state.address.district = bairroIBGE || "Bairro não confirmado";
 
     montarEnderecoCompleto();
 
