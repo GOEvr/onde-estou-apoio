@@ -862,8 +862,8 @@ async function searchNearbyPoints() {
                 const amenity = tags.amenity || "";
                 const isSchool = ["school", "college", "kindergarten", "university"].includes(amenity);
                 const isHealth = Boolean(tags.healthcare) ||
-                    ["hospital", "clinic", "doctors", "dentist", "health_post"].includes(amenity);
-                const category = isRoad ? "Via" :
+                    ["hospital", "clinic", "doctors", "dentist", "health_post", "pharmacy", "healthcare"].includes(amenity);
+                const category = isRoad ? "" :
                     isSchool ? "Unidade escolar" :
                     isHealth ? "Unidade de saúde" :
                     amenity || tags.shop || tags.tourism || tags.leisure ||
@@ -928,8 +928,9 @@ async function searchNearbyPoints() {
             const name = document.createElement("span");
             name.className = "poi-name";
 
-            name.textContent =
-                item.name +
+            name.textContent = item.isRoad
+                ? item.name.toLocaleUpperCase("pt-BR")
+                : item.name +
                 (
                     item.category
                         ? ` · ${item.category.replaceAll("_", " ")}`
