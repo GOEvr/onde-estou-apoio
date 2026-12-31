@@ -36,6 +36,6 @@ footer{max-width:560px;margin:9px auto 0;display:flex;justify-content:space-betw
 @media(max-width:360px){body{padding-left:10px;padding-right:10px}main{gap:8px}.location-card{padding:13px 13px 10px}.movement-card{padding:9px}.movement-item strong{font-size:12px}.panic-button{min-height:52px}.action-button{font-size:9px}}
 @media(max-height:760px){body{padding-top:5px;padding-bottom:5px}.topbar{margin-bottom:7px}main{gap:7px}.location-card{padding-top:11px;padding-bottom:9px}.location-meta{margin-top:7px;padding-top:6px}.movement-card{padding-top:8px;padding-bottom:8px}.panic-button{min-height:49px}.action-button{min-height:35px}.references{padding-top:7px}#refs li{padding:5px 0}footer{margin-top:6px}}
 
-.poi-road{background:linear-gradient(90deg,#163b5b,#102942);border-left:3px solid #65b8ff;padding-left:9px!important;border-radius:5px}.poi-road .poi-name{color:#f0f7ff;font-weight:750}.poi-road .poi-name:before{content:"VIA ";color:#7fc5ff;font-size:9px;letter-spacing:.6px;margin-right:4px}
+.poi-road{background:linear-gradient(90deg,#163b5b,#102942);border-left:3px solid #65b8ff;padding-left:9px!important;border-radius:5px}.poi-road .poi-name{color:#f0f7ff;font-weight:750}.poi-road .poi-name:before{content:"ESQUINA MAIS PRÓXIMA · ";color:#7fc5ff;font-size:9px;letter-spacing:.6px;margin-right:4px}
 
 .poi-health .poi-name:before{content:"SAÚDE · ";color:#79dfb5;font-size:9px;letter-spacing:.5px;font-weight:800}.poi-school .poi-name:before{content:"ESCOLA · ";color:#f2ce73;font-size:9px;letter-spacing:.5px;font-weight:800}
