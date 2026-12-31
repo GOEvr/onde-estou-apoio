@@ -857,23 +857,26 @@ async function searchNearbyPoints() {
                     )
                 );
 
-                const isRoad = Boolean(element.tags.highway && element.tags.name);
+                const tags = element.tags;
+                const isRoad = Boolean(tags.highway && tags.name);
+                const amenity = tags.amenity || "";
+                const isSchool = ["school", "college", "kindergarten", "university"].includes(amenity);
+                const isHealth = Boolean(tags.healthcare) ||
+                    ["hospital", "clinic", "doctors", "dentist", "health_post"].includes(amenity);
                 const category = isRoad ? "Via" :
-                    element.tags.amenity ||
-                    element.tags.healthcare ||
-                    element.tags.shop ||
-                    element.tags.tourism ||
-                    element.tags.leisure ||
-                    element.tags.historic ||
-                    element.tags.public_transport ||
-                    "";
+                    isSchool ? "Unidade escolar" :
+                    isHealth ? "Unidade de saúde" :
+                    amenity || tags.shop || tags.tourism || tags.leisure ||
+                    tags.historic || tags.public_transport || "";
 
                 return {
                     id: `${element.type}/${element.id}`,
-                    name: element.tags.name,
+                    name: tags.name,
                     meters,
                     category,
-                    isRoad
+                    isRoad,
+                    isSchool,
+                    isHealth
                 };
             })
             .filter(
@@ -888,18 +891,18 @@ async function searchNearbyPoints() {
             ).values()
         ];
 
-        // Exibe somente a via mais próxima; os demais pontos seguem
-        // ordenados por distância, como na versão anterior.
-        const nearestRoad = allUnique
-            .filter(item => item.isRoad)
-            .sort((a, b) => a.meters - b.meters)[0];
-
-        const otherReferences = allUnique
-            .filter(item => !item.isRoad)
-            .sort((a, b) => a.meters - b.meters);
-
+        // Prioriza a via, a unidade de saúde e a unidade escolar mais próximas.
+        // Os demais pontos permanecem ordenados por distância.
+        const byDistance = (a, b) => a.meters - b.meters;
+        const nearestRoad = allUnique.filter(item => item.isRoad).sort(byDistance)[0];
+        const nearestHealth = allUnique.filter(item => item.isHealth).sort(byDistance)[0];
+        const nearestSchool = allUnique.filter(item => item.isSchool).sort(byDistance)[0];
+        const priorityIds = new Set([nearestRoad, nearestHealth, nearestSchool].filter(Boolean).map(item => item.id));
+        const otherReferences = allUnique.filter(item => !priorityIds.has(item.id)).sort(byDistance);
         const unique = [
             ...(nearestRoad ? [nearestRoad] : []),
+            ...(nearestHealth ? [nearestHealth] : []),
+            ...(nearestSchool ? [nearestSchool] : []),
             ...otherReferences
         ].slice(0, 10);
 
@@ -939,6 +942,8 @@ async function searchNearbyPoints() {
 
             li.append(name, distance);
             if (item.isRoad) li.classList.add("poi-road");
+            else if (item.isHealth) li.classList.add("poi-health");
+            else if (item.isSchool) li.classList.add("poi-school");
             ul.appendChild(li);
         });
 
