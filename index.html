@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -307,14 +306,12 @@
     function dist(a, b) {
       const x =
         (b.lon - a.lon) *
-        RAD *
-        6371000 *
+        RAD * 6371000 *
         Math.cos(a.lat * RAD);
 
       const y =
         (b.lat - a.lat) *
-        RAD *
-        6371000;
+        RAD * 6371000;
 
       return Math.hypot(x, y);
     }
@@ -366,14 +363,13 @@
 
     // ==========================================
     // GEOCODIFICAÇÃO REVERSA
-    // SERVIÇO NOMINATIM / OPENSTREETMAP
+    // NOMINATIM / OPENSTREETMAP
     // ==========================================
 
     async function buscarEndereco() {
 
       if (!pos) return;
 
-      // Evita consultas excessivas.
       if (Date.now() - ultimoGeo < 8000) return;
 
       ultimoGeo = Date.now();
@@ -387,7 +383,6 @@
 
       try {
 
-        // URL CORRIGIDA
         const url =
           `https://nominatim.openstreetmap.org/reverse` +
           `?format=jsonv2` +
@@ -403,14 +398,11 @@
         });
 
         if (!resposta.ok) {
-          throw new Error(
-            "Nominatim HTTP " + resposta.status
-          );
+          throw new Error("Nominatim HTTP " + resposta.status);
         }
 
         const data = await resposta.json();
 
-        // Ignora respostas antigas.
         if (minhaRequisicao !== requisicaoGeo) return;
 
         if (!data || !data.address) {
@@ -449,7 +441,6 @@
           rua: rua,
           bairro: bairro,
           cidade: cidade,
-
           completo: [
             rua,
             bairro,
@@ -459,16 +450,11 @@
 
         atualizarTela();
 
-        if (vozAtiva) {
-          falar();
-        }
+        if (vozAtiva) falar();
 
       } catch (erro) {
 
-        console.warn(
-          "Erro ao localizar endereço:",
-          erro
-        );
+        console.warn("Erro ao localizar endereço:", erro);
 
         if (minhaRequisicao === requisicaoGeo) {
           set("rua", "Falha ao localizar endereço");
@@ -478,7 +464,7 @@
 
     // ==========================================
     // PONTOS DE REFERÊNCIA
-    // SERVIÇO PHOTON
+    // OVERPASS API / OPENSTREETMAP
     // ==========================================
 
     async function buscarPOIs() {
@@ -496,72 +482,105 @@
         lon: pos.lon
       };
 
+      const ul = $("refs");
+
       try {
 
-        // URL CORRIGIDA
-        const url =
-          `https://photon.komoot.io/api/` +
-          `?lat=${posConsulta.lat}` +
-          `&lon=${posConsulta.lon}` +
-          `&limit=8&lang=pt`;
+        setListaPOIs("Consultando pontos próximos...");
 
-        const resposta = await fetch(url);
+        // Busca locais cadastrados no OpenStreetMap
+        // em um raio de 500 metros.
+
+        const consulta = `
+          [out:json][timeout:20];
+          (
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["amenity"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["shop"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["tourism"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["leisure"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["office"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["public_transport"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["healthcare"];
+            nwr(around:500,${posConsulta.lat},${posConsulta.lon})["name"]["historic"];
+          );
+          out center tags;
+        `;
+
+        const resposta = await fetch(
+          "https://overpass-api.de/api/interpreter",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type":
+                "application/x-www-form-urlencoded;charset=UTF-8"
+            },
+            body: "data=" + encodeURIComponent(consulta)
+          }
+        );
 
         if (!resposta.ok) {
-          throw new Error(
-            "Photon HTTP " + resposta.status
-          );
+          throw new Error("Overpass HTTP " + resposta.status);
         }
 
         const data = await resposta.json();
 
         if (minhaRequisicao !== requisicaoPOI) return;
 
-        const lista = (data.features || [])
-          .filter(f =>
-            f.properties &&
-            f.properties.name &&
-            f.geometry &&
-            f.geometry.coordinates
-          )
-          .map(f => {
+        const encontrados = (data.elements || [])
+          .map(elemento => {
 
-            const nome = f.properties.name;
+            const lat =
+              elemento.lat ??
+              elemento.center?.lat;
 
-            const tipo =
-              f.properties.osm_value ||
-              f.properties.type ||
-              "";
+            const lon =
+              elemento.lon ??
+              elemento.center?.lon;
 
-            const d = dist(posConsulta, {
-              lat: f.geometry.coordinates[1],
-              lon: f.geometry.coordinates[0]
+            if (lat == null || lon == null) return null;
+
+            const distancia = dist(posConsulta, {
+              lat: lat,
+              lon: lon
             });
 
             return {
-              nome,
-              tipo,
-              dist: Math.round(d)
+              id: elemento.type + "/" + elemento.id,
+              nome: elemento.tags?.name || "",
+              tipo:
+                elemento.tags?.amenity ||
+                elemento.tags?.shop ||
+                elemento.tags?.tourism ||
+                elemento.tags?.healthcare ||
+                elemento.tags?.leisure ||
+                "",
+              dist: Math.round(distancia)
             };
 
           })
-          .sort((a, b) => a.dist - b.dist)
-          .slice(0, 6);
+          .filter(p =>
+            p &&
+            p.nome &&
+            p.dist <= 500
+          )
+          .sort((a, b) => a.dist - b.dist);
 
-        const ul = $("refs");
+        // Elimina duplicidades.
+        const unicos = [
+          ...new Map(
+            encontrados.map(p => [p.id, p])
+          ).values()
+        ];
+
+        const lista = unicos.slice(0, 6);
 
         ul.replaceChildren();
 
         if (lista.length === 0) {
 
-          const li = document.createElement("li");
-
-          li.textContent =
-            "Nenhum ponto próximo encontrado";
-
-          li.style.opacity = "0.6";
-
-          ul.appendChild(li);
+          setListaPOIs(
+            "Nenhum ponto cadastrado em um raio de 500 m"
+          );
 
           return;
         }
@@ -574,9 +593,9 @@
           nome.textContent = p.nome;
 
           const distancia = document.createElement("span");
-
-          distancia.style.opacity = "0.7";
           distancia.textContent = p.dist + " m";
+          distancia.style.opacity = "0.7";
+          distancia.style.whiteSpace = "nowrap";
 
           li.appendChild(nome);
           li.appendChild(distancia);
@@ -587,22 +606,28 @@
 
       } catch (erro) {
 
-        console.warn(
-          "Erro ao buscar pontos de referência:",
-          erro
-        );
+        console.error("Erro ao consultar Overpass:", erro);
 
         if (minhaRequisicao === requisicaoPOI) {
-          const ul = $("refs");
-          ul.replaceChildren();
 
-          const li = document.createElement("li");
-          li.textContent = "Não foi possível consultar os pontos próximos";
-          li.style.opacity = "0.6";
-
-          ul.appendChild(li);
+          setListaPOIs(
+            "Serviço de pontos de referência temporariamente indisponível"
+          );
         }
       }
+    }
+
+    function setListaPOIs(mensagem) {
+
+      const ul = $("refs");
+      ul.replaceChildren();
+
+      const li = document.createElement("li");
+
+      li.textContent = mensagem;
+      li.style.opacity = "0.6";
+
+      ul.appendChild(li);
     }
 
     // ==========================================
@@ -638,8 +663,7 @@
           "Noroeste"
         ];
 
-        const i =
-          Math.round(pos.heading / 45) % 8;
+        const i = Math.round(pos.heading / 45) % 8;
 
         set("sentido", dirs[i]);
       }
@@ -674,9 +698,7 @@
       }
 
       set("rua", msg);
-
       $("gps").classList.add("ruim");
-
       set("gpsTxt", "GPS indisponível");
     }
 
@@ -684,11 +706,7 @@
 
       if (!navigator.geolocation) {
 
-        set(
-          "rua",
-          "Este navegador não suporta GPS"
-        );
-
+        set("rua", "Este navegador não suporta GPS");
         return;
       }
 
@@ -715,13 +733,9 @@
 
       if (!enderecoAtual.completo) return;
 
-      if (enderecoAtual.completo === ultimoFalado) {
-        return;
-      }
+      if (enderecoAtual.completo === ultimoFalado) return;
 
-      if (!("speechSynthesis" in window)) {
-        return;
-      }
+      if (!("speechSynthesis" in window)) return;
 
       ultimoFalado = enderecoAtual.completo;
 
@@ -746,9 +760,7 @@
       );
 
       $("bVoz").textContent =
-        vozAtiva
-          ? "Voz ligada"
-          : "Voz desligada";
+        vozAtiva ? "Voz ligada" : "Voz desligada";
 
       if (vozAtiva) {
         falar();
@@ -810,20 +822,16 @@
     $("bPanico").onclick = () => {
 
       if (!pos) {
-
         alert(
           "Aguarde a localização GPS antes de enviar o alerta."
         );
-
         return;
       }
 
       if (Date.now() - posEm > 30000) {
-
         alert(
           "A localização está desatualizada. Aguarde uma nova leitura do GPS antes de enviar."
         );
-
         return;
       }
 
@@ -836,7 +844,6 @@
       const lat = pos.lat.toFixed(6);
       const lon = pos.lon.toFixed(6);
 
-      // LINK CORRIGIDO
       const maps =
         `https://maps.google.com/?q=${lat},${lon}`;
 
@@ -896,7 +903,6 @@
       try {
 
         if ("wakeLock" in navigator) {
-
           wakeLock =
             await navigator.wakeLock.request("screen");
         }
