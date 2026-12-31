@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -9,24 +10,40 @@
   <meta name="apple-mobile-web-app-title" content="Onde Estou">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#000000">
+
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icone-192.png">
   <link rel="icon" href="icone-192.png">
+
   <style>
     :root { color-scheme: dark; }
-    * { box-sizing: border-box; min-width: 0; }
+
+    * {
+      box-sizing: border-box;
+      min-width: 0;
+    }
+
     body {
       margin: 0;
       background: #000;
       color: #fff;
       font: 17px/1.35 -apple-system, system-ui, sans-serif;
+      min-height: 100vh;
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
       gap: 14px;
-      padding: calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+      padding:
+        calc(10px + env(safe-area-inset-top))
+        14px
+        calc(14px + env(safe-area-inset-bottom));
     }
-    p, h1, h2, ul { margin: 0; padding: 0; }
+
+    p, h1, h2, ul {
+      margin: 0;
+      padding: 0;
+    }
+
     #gps {
       display: flex;
       justify-content: space-between;
@@ -34,21 +51,43 @@
       font-size: 15px;
       color: #c4c9d1;
     }
-    #gps.ruim { color: #ffd23f; font-weight: 600; }
+
+    #gps.ruim {
+      color: #ffd23f;
+      font-weight: 600;
+    }
+
     #placa {
       background: #0b3fa8;
       border: 3px solid #fff;
       border-radius: 14px;
       padding: 18px 16px;
     }
+
     #rua {
       font-size: clamp(28px, 8.5vw, 48px);
       line-height: 1.08;
       font-weight: 800;
+      overflow-wrap: anywhere;
     }
-    #altura { font-size: 18px; margin-top: 6px; }
-    #bairro { font-size: 24px; font-weight: 700; margin-top: 10px; }
-    #cidade { font-size: 17px; margin-top: 4px; opacity: 0.9; }
+
+    #altura {
+      font-size: 18px;
+      margin-top: 6px;
+    }
+
+    #bairro {
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 10px;
+    }
+
+    #cidade {
+      font-size: 17px;
+      margin-top: 4px;
+      opacity: 0.9;
+    }
+
     #aviso {
       background: #ffd23f;
       color: #000;
@@ -57,14 +96,29 @@
       font-weight: 600;
       display: none;
     }
-    h2 { font-size: 15px; font-weight: 600; color: #aab1bc; margin-bottom: 4px; }
+
+    h2 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #aab1bc;
+      margin-bottom: 4px;
+    }
+
     #mov {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
     }
-    #mov p { font-size: 20px; font-weight: 700; }
-    #refsBox { margin-top: 4px; }
+
+    #mov p {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    #refsBox {
+      margin-top: 4px;
+    }
+
     #refs li {
       list-style: none;
       display: flex;
@@ -74,12 +128,14 @@
       border-top: 1px solid #30343b;
       font-size: 18px;
     }
+
     #botoes {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
       margin-top: 8px;
     }
+
     button {
       border: none;
       border-radius: 12px;
@@ -89,6 +145,7 @@
       cursor: pointer;
       color: #fff;
     }
+
     #bPanico {
       grid-column: 1 / -1;
       background: #d32f2f;
@@ -96,9 +153,19 @@
       padding: 20px;
       letter-spacing: 0.5px;
     }
-    #bPanico:active { background: #b71c1c; }
-    #bVoz, #bCopiar { background: #333; }
-    #bVoz[aria-pressed="true"] { background: #0b3fa8; }
+
+    #bPanico:active {
+      background: #b71c1c;
+    }
+
+    #bVoz, #bCopiar {
+      background: #333;
+    }
+
+    #bVoz[aria-pressed="true"] {
+      background: #0b3fa8;
+    }
+
     footer {
       margin-top: auto;
       font-size: 13px;
@@ -106,8 +173,13 @@
       display: flex;
       justify-content: space-between;
       gap: 10px;
+      overflow-wrap: anywhere;
     }
-    footer a { color: #aaa; }
+
+    footer a {
+      color: #aaa;
+    }
+
     #inst {
       background: #111;
       border: 1px solid #333;
@@ -115,7 +187,12 @@
       padding: 14px;
       display: none;
     }
-    #inst b { display: block; margin-bottom: 10px; }
+
+    #inst b {
+      display: block;
+      margin-bottom: 10px;
+    }
+
     #inst button {
       margin-top: 10px;
       background: #0b3fa8;
@@ -123,20 +200,25 @@
     }
   </style>
 </head>
+
 <body>
-  <div id="gps" role="status">
+
+  <div id="gps" role="status" aria-live="polite">
     <span id="gpsTxt">Procurando GPS…</span>
     <span id="vel"></span>
   </div>
 
-  <div id="aviso"></div>
+  <div id="aviso" role="alert"></div>
 
   <div id="inst">
     <b>Coloque o app na tela do celular</b>
+
     <p style="font-size:15px;opacity:0.85;margin-bottom:8px">
-      No iPhone: toque em Compartilhar → Adicionar à Tela de Início.<br>
+      No iPhone: toque em Compartilhar → Adicionar à Tela de Início.
+      <br>
       No Android: menu ⋮ → Instalar app / Adicionar à tela inicial.
     </p>
+
     <button id="bFecharInst">Entendi</button>
   </div>
 
@@ -152,6 +234,7 @@
       <h2>Sentido</h2>
       <p id="sentido">–</p>
     </div>
+
     <div>
       <h2>Precisão</h2>
       <p id="precisao">–</p>
@@ -171,31 +254,77 @@
 
   <footer>
     <span id="coord"></span>
-    <span>Dados © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a></span>
+
+    <span>
+      Dados ©
+      <a
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noopener noreferrer"
+      >OpenStreetMap</a>
+    </span>
   </footer>
 
   <script>
     const $ = id => document.getElementById(id);
-    const set = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
 
-    // ===== Estado =====
+    const set = (id, value) => {
+      if ($(id).textContent !== String(value)) {
+        $(id).textContent = value;
+      }
+    };
+
+    // ==========================================
+    // ESTADO DA APLICAÇÃO
+    // ==========================================
+
     let pos = null;
     let posEm = 0;
     let watch = null;
+
     let vozAtiva = false;
     let ultimoFalado = "";
-    let enderecoAtual = { rua: "", bairro: "", cidade: "", completo: "" };
 
-    // ===== Geometria simples =====
+    let enderecoAtual = {
+      rua: "",
+      bairro: "",
+      cidade: "",
+      completo: ""
+    };
+
+    let ultimoGeo = 0;
+    let ultimoPOI = 0;
+
+    let requisicaoGeo = 0;
+    let requisicaoPOI = 0;
+
+    // ==========================================
+    // GEOMETRIA
+    // ==========================================
+
     const RAD = Math.PI / 180;
+
     function dist(a, b) {
-      const x = (b.lon - a.lon) * RAD * 6371000 * Math.cos(a.lat * RAD);
-      const y = (b.lat - a.lat) * RAD * 6371000;
+      const x =
+        (b.lon - a.lon) *
+        RAD *
+        6371000 *
+        Math.cos(a.lat * RAD);
+
+      const y =
+        (b.lat - a.lat) *
+        RAD *
+        6371000;
+
       return Math.hypot(x, y);
     }
 
-    // ===== Interface =====
+    // ==========================================
+    // INTERFACE
+    // ==========================================
+
     function atualizarTela() {
+
       if (!pos) {
         set("rua", "Sem acesso à localização");
         set("gpsTxt", "Procurando GPS…");
@@ -204,98 +333,284 @@
       }
 
       $("gps").classList.remove("ruim");
-      const prec = pos.accuracy ? Math.round(pos.accuracy) + " m" : "–";
+
+      const prec = pos.accuracy
+        ? Math.round(pos.accuracy) + " m"
+        : "–";
+
       set("gpsTxt", "GPS ativo");
       set("precisao", prec);
-      set("coord", pos.lat.toFixed(5) + ", " + pos.lon.toFixed(5));
 
-      if (pos.speed && pos.speed > 0.5) {
-        set("vel", Math.round(pos.speed * 3.6) + " km/h");
+      set(
+        "coord",
+        pos.lat.toFixed(5) + ", " + pos.lon.toFixed(5)
+      );
+
+      if (pos.speed != null && pos.speed > 0.5) {
+        set(
+          "vel",
+          Math.round(pos.speed * 3.6) + " km/h"
+        );
       } else {
         set("vel", "");
       }
 
-      // Endereço
       if (enderecoAtual.rua) {
         set("rua", enderecoAtual.rua);
-        set("bairro", enderecoAtual.bairro || "");
-        set("cidade", enderecoAtual.cidade || "");
+        set("bairro", enderecoAtual.bairro);
+        set("cidade", enderecoAtual.cidade);
       } else {
-        set("rua", "Localizando endereço…");
+        set("rua", "Localizando endereço...");
       }
     }
 
-    // ===== Reverse Geocoding (Nominatim) =====
-    let ultimoGeo = 0;
+    // ==========================================
+    // GEOCODIFICAÇÃO REVERSA
+    // SERVIÇO NOMINATIM / OPENSTREETMAP
+    // ==========================================
+
     async function buscarEndereco() {
-      if (!pos || Date.now() - ultimoGeo < 8000) return;
+
+      if (!pos) return;
+
+      // Evita consultas excessivas.
+      if (Date.now() - ultimoGeo < 8000) return;
+
       ultimoGeo = Date.now();
 
+      const minhaRequisicao = ++requisicaoGeo;
+
+      const posConsulta = {
+        lat: pos.lat,
+        lon: pos.lon
+      };
+
       try {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=\( {pos.lat}&lon= \){pos.lon}&zoom=18&addressdetails=1`;
-        const r = await fetch(url, {
-          headers: { "Accept-Language": "pt-BR", "User-Agent": "OndeEstouApoio/1.0" }
+
+        // URL CORRIGIDA
+        const url =
+          `https://nominatim.openstreetmap.org/reverse` +
+          `?format=jsonv2` +
+          `&lat=${posConsulta.lat}` +
+          `&lon=${posConsulta.lon}` +
+          `&zoom=18` +
+          `&addressdetails=1`;
+
+        const resposta = await fetch(url, {
+          headers: {
+            "Accept-Language": "pt-BR"
+          }
         });
-        const data = await r.json();
-        if (!data || !data.address) return;
+
+        if (!resposta.ok) {
+          throw new Error(
+            "Nominatim HTTP " + resposta.status
+          );
+        }
+
+        const data = await resposta.json();
+
+        // Ignora respostas antigas.
+        if (minhaRequisicao !== requisicaoGeo) return;
+
+        if (!data || !data.address) {
+          set("rua", "Endereço não encontrado");
+          return;
+        }
 
         const a = data.address;
-        const rua = [a.road, a.house_number].filter(Boolean).join(", ") || a.pedestrian || a.footway || "Via sem nome";
-        const bairro = a.suburb || a.neighbourhood || a.city_district || "";
-        const cidade = a.city || a.town || a.village || a.municipality || "";
+
+        const rua =
+          [a.road, a.house_number]
+            .filter(Boolean)
+            .join(", ") ||
+          a.pedestrian ||
+          a.footway ||
+          a.path ||
+          a.residential ||
+          "Via sem nome";
+
+        const bairro =
+          a.suburb ||
+          a.neighbourhood ||
+          a.city_district ||
+          a.quarter ||
+          "";
+
+        const cidade =
+          a.city ||
+          a.town ||
+          a.village ||
+          a.municipality ||
+          a.county ||
+          "";
 
         enderecoAtual = {
           rua: rua,
           bairro: bairro,
           cidade: cidade,
-          completo: [rua, bairro, cidade].filter(Boolean).join(" – ")
+
+          completo: [
+            rua,
+            bairro,
+            cidade
+          ].filter(Boolean).join(" – ")
         };
+
         atualizarTela();
-        if (vozAtiva) falar();
-      } catch (e) {
-        console.warn("Erro geocoding", e);
+
+        if (vozAtiva) {
+          falar();
+        }
+
+      } catch (erro) {
+
+        console.warn(
+          "Erro ao localizar endereço:",
+          erro
+        );
+
+        if (minhaRequisicao === requisicaoGeo) {
+          set("rua", "Falha ao localizar endereço");
+        }
       }
     }
 
-    // ===== Pontos de referência (versão simples via Photon) =====
-    let ultimoPOI = 0;
+    // ==========================================
+    // PONTOS DE REFERÊNCIA
+    // SERVIÇO PHOTON
+    // ==========================================
+
     async function buscarPOIs() {
-      if (!pos || Date.now() - ultimoPOI < 20000) return;
+
+      if (!pos) return;
+
+      if (Date.now() - ultimoPOI < 20000) return;
+
       ultimoPOI = Date.now();
 
+      const minhaRequisicao = ++requisicaoPOI;
+
+      const posConsulta = {
+        lat: pos.lat,
+        lon: pos.lon
+      };
+
       try {
-        const url = `https://photon.komoot.io/api/?lat=\( {pos.lat}&lon= \){pos.lon}&limit=8&lang=pt`;
-        const r = await fetch(url);
-        const data = await r.json();
+
+        // URL CORRIGIDA
+        const url =
+          `https://photon.komoot.io/api/` +
+          `?lat=${posConsulta.lat}` +
+          `&lon=${posConsulta.lon}` +
+          `&limit=8&lang=pt`;
+
+        const resposta = await fetch(url);
+
+        if (!resposta.ok) {
+          throw new Error(
+            "Photon HTTP " + resposta.status
+          );
+        }
+
+        const data = await resposta.json();
+
+        if (minhaRequisicao !== requisicaoPOI) return;
+
         const lista = (data.features || [])
-          .filter(f => f.properties && f.properties.name)
-          .slice(0, 6)
+          .filter(f =>
+            f.properties &&
+            f.properties.name &&
+            f.geometry &&
+            f.geometry.coordinates
+          )
           .map(f => {
+
             const nome = f.properties.name;
-            const tipo = f.properties.osm_value || f.properties.type || "";
-            const d = dist(pos, { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
-            return { nome, tipo, dist: Math.round(d) };
+
+            const tipo =
+              f.properties.osm_value ||
+              f.properties.type ||
+              "";
+
+            const d = dist(posConsulta, {
+              lat: f.geometry.coordinates[1],
+              lon: f.geometry.coordinates[0]
+            });
+
+            return {
+              nome,
+              tipo,
+              dist: Math.round(d)
+            };
+
           })
-          .sort((a, b) => a.dist - b.dist);
+          .sort((a, b) => a.dist - b.dist)
+          .slice(0, 6);
 
         const ul = $("refs");
-        ul.innerHTML = "";
+
+        ul.replaceChildren();
+
         if (lista.length === 0) {
-          ul.innerHTML = "<li style='opacity:0.6'>Nenhum ponto próximo encontrado</li>";
+
+          const li = document.createElement("li");
+
+          li.textContent =
+            "Nenhum ponto próximo encontrado";
+
+          li.style.opacity = "0.6";
+
+          ul.appendChild(li);
+
           return;
         }
+
         lista.forEach(p => {
+
           const li = document.createElement("li");
-          li.innerHTML = `<span>\( {p.nome}</span><span style="opacity:0.7"> \){p.dist} m</span>`;
+
+          const nome = document.createElement("span");
+          nome.textContent = p.nome;
+
+          const distancia = document.createElement("span");
+
+          distancia.style.opacity = "0.7";
+          distancia.textContent = p.dist + " m";
+
+          li.appendChild(nome);
+          li.appendChild(distancia);
+
           ul.appendChild(li);
+
         });
-      } catch (e) {
-        console.warn("Erro POIs", e);
+
+      } catch (erro) {
+
+        console.warn(
+          "Erro ao buscar pontos de referência:",
+          erro
+        );
+
+        if (minhaRequisicao === requisicaoPOI) {
+          const ul = $("refs");
+          ul.replaceChildren();
+
+          const li = document.createElement("li");
+          li.textContent = "Não foi possível consultar os pontos próximos";
+          li.style.opacity = "0.6";
+
+          ul.appendChild(li);
+        }
       }
     }
 
-    // ===== GPS =====
+    // ==========================================
+    // GPS
+    // ==========================================
+
     function recebeu(p) {
+
       pos = {
         lat: p.coords.latitude,
         lon: p.coords.longitude,
@@ -303,137 +618,322 @@
         speed: p.coords.speed,
         heading: p.coords.heading
       };
+
       posEm = Date.now();
 
-      if (pos.heading != null && !isNaN(pos.heading)) {
-        const dirs = ["Norte", "Nordeste", "Leste", "Sudeste", "Sul", "Sudoeste", "Oeste", "Noroeste"];
-        const i = Math.round(pos.heading / 45) % 8;
+      if (
+        pos.heading != null &&
+        !isNaN(pos.heading) &&
+        pos.speed > 0.5
+      ) {
+
+        const dirs = [
+          "Norte",
+          "Nordeste",
+          "Leste",
+          "Sudeste",
+          "Sul",
+          "Sudoeste",
+          "Oeste",
+          "Noroeste"
+        ];
+
+        const i =
+          Math.round(pos.heading / 45) % 8;
+
         set("sentido", dirs[i]);
       }
 
       atualizarTela();
+
       buscarEndereco();
       buscarPOIs();
     }
 
     function falhou(err) {
+
       let msg = "Sem acesso à localização";
+
       if (err.code === 1) {
-        msg = "Localização bloqueada. Permita o acesso nas configurações do navegador.";
+
+        msg =
+          "Localização bloqueada. Permita o acesso nas configurações do navegador.";
+
         $("aviso").style.display = "block";
-        $("aviso").textContent = "Localização bloqueada. No iPhone: Ajustes → Safari → Localização. No Android: ícone do cadeado na barra de endereço.";
+
+        $("aviso").textContent =
+          "Localização bloqueada. No Android, acesse as permissões do site pelo cadeado ou controles da barra de endereço.";
       }
+
+      if (err.code === 2) {
+        msg = "Sinal GPS indisponível";
+      }
+
+      if (err.code === 3) {
+        msg = "Tempo esgotado aguardando GPS";
+      }
+
       set("rua", msg);
+
       $("gps").classList.add("ruim");
+
       set("gpsTxt", "GPS indisponível");
     }
 
     function ligarGPS() {
+
       if (!navigator.geolocation) {
-        set("rua", "Este navegador não suporta GPS");
+
+        set(
+          "rua",
+          "Este navegador não suporta GPS"
+        );
+
         return;
       }
-      if (watch != null) navigator.geolocation.clearWatch(watch);
-      watch = navigator.geolocation.watchPosition(recebeu, falhou, {
-        enableHighAccuracy: true,
-        maximumAge: 2000,
-        timeout: 15000
-      });
+
+      if (watch !== null) {
+        navigator.geolocation.clearWatch(watch);
+      }
+
+      watch = navigator.geolocation.watchPosition(
+        recebeu,
+        falhou,
+        {
+          enableHighAccuracy: true,
+          maximumAge: 2000,
+          timeout: 15000
+        }
+      );
     }
 
-    // ===== Voz =====
+    // ==========================================
+    // VOZ
+    // ==========================================
+
     function falar() {
-      if (!enderecoAtual.completo || enderecoAtual.completo === ultimoFalado) return;
+
+      if (!enderecoAtual.completo) return;
+
+      if (enderecoAtual.completo === ultimoFalado) {
+        return;
+      }
+
+      if (!("speechSynthesis" in window)) {
+        return;
+      }
+
       ultimoFalado = enderecoAtual.completo;
-      const u = new SpeechSynthesisUtterance(enderecoAtual.completo);
+
+      const u = new SpeechSynthesisUtterance(
+        enderecoAtual.completo
+      );
+
       u.lang = "pt-BR";
       u.rate = 1.0;
+
       speechSynthesis.cancel();
       speechSynthesis.speak(u);
     }
 
     $("bVoz").onclick = () => {
+
       vozAtiva = !vozAtiva;
-      $("bVoz").setAttribute("aria-pressed", vozAtiva);
-      $("bVoz").textContent = vozAtiva ? "Voz ligada" : "Voz desligada";
-      if (vozAtiva) falar();
-      else speechSynthesis.cancel();
+
+      $("bVoz").setAttribute(
+        "aria-pressed",
+        String(vozAtiva)
+      );
+
+      $("bVoz").textContent =
+        vozAtiva
+          ? "Voz ligada"
+          : "Voz desligada";
+
+      if (vozAtiva) {
+        falar();
+      } else if ("speechSynthesis" in window) {
+        speechSynthesis.cancel();
+      }
     };
 
-    // ===== Copiar =====
-    $("bCopiar").onclick = () => {
-      if (!pos) return alert("Aguarde a localização");
-      const txt = `\( {enderecoAtual.completo || "Localização"}\nhttps://maps.google.com/?q= \){pos.lat},\( {pos.lon}\n \){pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)}`;
-      navigator.clipboard.writeText(txt).then(() => {
-        $("bCopiar").textContent = "Copiado!";
-        setTimeout(() => $("bCopiar").textContent = "Copiar", 1500);
-      });
-    };
+    // ==========================================
+    // COPIAR LOCALIZAÇÃO
+    // ==========================================
 
-    // ===== PÂNICO → WhatsApp =====
-    $("bPanico").onclick = () => {
+    $("bCopiar").onclick = async () => {
+
       if (!pos) {
-        alert("Aguarde a localização GPS antes de enviar o alerta.");
+        alert("Aguarde a localização GPS.");
         return;
       }
 
-      // Vibração forte
-      if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+      if (Date.now() - posEm > 30000) {
+        alert(
+          "A localização está desatualizada. Aguarde uma nova leitura do GPS."
+        );
+        return;
+      }
 
       const lat = pos.lat.toFixed(6);
       const lon = pos.lon.toFixed(6);
-      const maps = `https://maps.google.com/?q=\( {lat}, \){lon}`;
-      const hora = new Date().toLocaleString("pt-BR");
 
-      const msg = `🚨 *ALERTA / PRECISO DE APOIO*
+      const txt =
+        `${enderecoAtual.completo || "Localização atual"}\n` +
+        `https://maps.google.com/?q=${lat},${lon}\n` +
+        `Coordenadas: ${lat}, ${lon}`;
 
-📍 ${enderecoAtual.completo || "Localização atual"}
-🔗 ${maps}
-
-Coordenadas: ${lat}, ${lon}
-Horário: ${hora}
-
-_Enviado pelo app Onde Estou_`;
-
-      const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-      window.open(url, "_blank");
-    };
-
-    // ===== Instalação PWA =====
-    $("bFecharInst").onclick = () => {
-      $("inst").style.display = "none";
-      try { localStorage.setItem("instFechado", "1"); } catch(e) {}
-    };
-
-    if (!localStorage.getItem("instFechado") &&
-        !window.matchMedia("(display-mode: standalone)").matches &&
-        !navigator.standalone) {
-      $("inst").style.display = "block";
-    }
-
-    // ===== Wake Lock (tenta manter tela ligada) =====
-    let wakeLock = null;
-    async function pedirWakeLock() {
       try {
-        if ("wakeLock" in navigator) {
-          wakeLock = await navigator.wakeLock.request("screen");
-        }
+
+        await navigator.clipboard.writeText(txt);
+
+        $("bCopiar").textContent = "Copiado!";
+
+        setTimeout(() => {
+          $("bCopiar").textContent = "Copiar";
+        }, 1500);
+
+      } catch (erro) {
+
+        console.error("Erro ao copiar:", erro);
+
+        alert(
+          "Não foi possível copiar. Verifique a permissão da área de transferência."
+        );
+      }
+    };
+
+    // ==========================================
+    // PÂNICO / APOIO - WHATSAPP
+    // ==========================================
+
+    $("bPanico").onclick = () => {
+
+      if (!pos) {
+
+        alert(
+          "Aguarde a localização GPS antes de enviar o alerta."
+        );
+
+        return;
+      }
+
+      if (Date.now() - posEm > 30000) {
+
+        alert(
+          "A localização está desatualizada. Aguarde uma nova leitura do GPS antes de enviar."
+        );
+
+        return;
+      }
+
+      if (navigator.vibrate) {
+        navigator.vibrate([
+          200, 100, 200, 100, 400
+        ]);
+      }
+
+      const lat = pos.lat.toFixed(6);
+      const lon = pos.lon.toFixed(6);
+
+      // LINK CORRIGIDO
+      const maps =
+        `https://maps.google.com/?q=${lat},${lon}`;
+
+      const hora =
+        new Date().toLocaleString("pt-BR");
+
+      const msg =
+        `🚨 *ALERTA / PRECISO DE APOIO*\n\n` +
+        `📍 ${enderecoAtual.completo || "Localização atual"}\n` +
+        `🔗 ${maps}\n\n` +
+        `Coordenadas: ${lat}, ${lon}\n` +
+        `Precisão GPS: ${Math.round(pos.accuracy)} metros\n` +
+        `Horário: ${hora}\n\n` +
+        `_Enviado pelo app Onde Estou_`;
+
+      const url =
+        `https://wa.me/?text=${encodeURIComponent(msg)}`;
+
+      window.location.href = url;
+    };
+
+    // ==========================================
+    // INSTALAÇÃO PWA
+    // ==========================================
+
+    $("bFecharInst").onclick = () => {
+
+      $("inst").style.display = "none";
+
+      try {
+        localStorage.setItem("instFechado", "1");
       } catch (e) {}
+    };
+
+    try {
+
+      if (
+        !localStorage.getItem("instFechado") &&
+        !window.matchMedia(
+          "(display-mode: standalone)"
+        ).matches &&
+        !navigator.standalone
+      ) {
+        $("inst").style.display = "block";
+      }
+
+    } catch (e) {}
+
+    // ==========================================
+    // WAKE LOCK
+    // ==========================================
+
+    let wakeLock = null;
+
+    async function pedirWakeLock() {
+
+      try {
+
+        if ("wakeLock" in navigator) {
+
+          wakeLock =
+            await navigator.wakeLock.request("screen");
+        }
+
+      } catch (e) {
+        console.warn("Wake Lock indisponível", e);
+      }
     }
 
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        ligarGPS();
-        pedirWakeLock();
-      }
-    });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
 
-    // ===== Início =====
+        if (!document.hidden) {
+          ligarGPS();
+          pedirWakeLock();
+        }
+
+      }
+    );
+
+    // ==========================================
+    // INICIALIZAÇÃO
+    // ==========================================
+
     ligarGPS();
     pedirWakeLock();
+
     setInterval(() => {
-      if (pos && Date.now() - posEm > 12000) ligarGPS();
+
+      if (pos && Date.now() - posEm > 12000) {
+        ligarGPS();
+      }
+
     }, 5000);
+
   </script>
+
 </body>
 </html>
