@@ -3,103 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#071426">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Onde Estou">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <title>Onde Estou - Apoio</title>
-
+  <title>Onde Estou — Apoio</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icone-192.png">
   <link rel="icon" href="icone-192.png">
-
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-    crossorigin=""
-  >
   <link rel="stylesheet" href="style.css">
-
-  <script
-    defer
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-    crossorigin=""
-  ></script>
-  <script defer src="app.js?v=2.6.0"></script>
+  <script defer src="app.js?v=2.7.0"></script>
 </head>
-
 <body>
-  <header id="gps" role="status" aria-live="polite">
-    <span id="gpsTxt">Procurando GPS…</span>
-    <span id="vel"></span>
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true">OE</div>
+    <div class="brand-copy"><strong>ONDE ESTOU</strong><span>APOIO · LOCALIZAÇÃO</span></div>
+    <div id="gps" class="gps-pill" role="status" aria-live="polite"><i></i><span id="gpsTxt">Procurando GPS…</span></div>
   </header>
 
-  <div id="aviso" role="alert" hidden></div>
+  <div id="aviso" class="alert" role="alert" hidden></div>
 
-  <aside id="inst" hidden>
-    <strong>Coloque o app na tela do celular</strong>
-    <p>
-      Android: menu ⋮ → Instalar app / Adicionar à tela inicial.<br>
-      iPhone: Compartilhar → Adicionar à Tela de Início.
-    </p>
-    <button id="bFecharInst" type="button">Entendi</button>
+  <aside id="inst" class="install-note" hidden>
+    <div><strong>Tenha acesso rápido</strong><p>Adicione o aplicativo à tela inicial do celular.</p></div>
+    <button id="bFecharInst" class="icon-button" type="button" aria-label="Fechar">×</button>
   </aside>
 
-  <main id="placa" aria-live="polite">
-    <h1 id="rua">Aguardando localização…</h1>
-    <p id="altura"></p>
-    <p id="bairro"></p>
-    <p id="cidade"></p>
-    <p id="statusEndereco" class="status-endereco">O endereço será consultado após a leitura do GPS.</p>
+  <main>
+    <section class="location-card" aria-live="polite">
+      <div class="eyebrow">VOCÊ ESTÁ EM</div>
+      <h1 id="bairro">Localizando bairro…</h1>
+      <p id="rua" class="street">Aguardando localização…</p>
+      <p id="altura" class="number"></p>
+      <div class="location-meta"><span id="cidade">Volta Redonda · RJ</span><span class="accuracy"><span class="dot"></span> GPS <b id="precisao">—</b></span></div>
+      <p id="statusEndereco" class="status-endereco">Obtendo endereço pela localização do aparelho.</p>
+    </section>
+
+    <section class="movement-card" aria-label="Deslocamento">
+      <div class="movement-heading"><span class="eyebrow">DESLOCAMENTO</span><span id="vel" class="speed">PARADO</span></div>
+      <div class="movement-grid">
+        <div><span class="field-label">SENTIDO</span><strong id="sentido">Aguardando GPS</strong></div>
+        <div class="prediction"><span class="field-label">PRÓXIMO BAIRRO</span><strong id="previsao">Aguardando GPS</strong></div>
+      </div>
+    </section>
+
+    <section class="actions" aria-label="Ações rápidas">
+      <button id="bPanico" class="panic-button" type="button"><span class="panic-icon">!</span><span><b>PRECISO DE APOIO</b><small>Enviar minha localização pelo WhatsApp</small></span><span class="action-arrow">›</span></button>
+      <div class="secondary-actions">
+        <button id="bCopiar" class="action-button" type="button"><span class="action-symbol">▣</span> Copiar localização</button>
+        <button id="bMapa" class="action-button" type="button"><span class="action-symbol">↗</span> Abrir no mapa</button>
+        <button id="bVoz" class="action-button voice-button" type="button" aria-pressed="false"><span class="action-symbol">◖</span> Voz desligada</button>
+      </div>
+    </section>
+
+    <section id="refsBox" class="references">
+      <div class="section-title"><div><span class="eyebrow">AO REDOR</span><h2>Pontos de referência</h2></div><span class="range-label">RAIO DE 1 KM</span></div>
+      <ul id="refs" aria-live="polite"><li class="muted">Aguardando localização GPS…</li></ul>
+    </section>
   </main>
 
-  <section id="mov" aria-label="Informações de localização">
-    <div>
-      <h2>Sentido</h2>
-      <p id="sentido">Aguardando GPS</p>
-    </div>
-    <div>
-      <h2>Precisão GPS</h2>
-      <p id="precisao">–</p>
-    </div>
-    <div class="previsao-box">
-      <h2>Previsão de bairro</h2>
-      <p id="previsao">Aguardando GPS</p>
-    </div>
-  </section>
-
-  <section id="mapaBox">
-    <div class="section-heading">
-      <h2>Mapa — sua posição atual</h2>
-      <button id="bCentralizar" class="small-button" type="button">Centralizar</button>
-    </div>
-    <div id="mapa" role="application" aria-label="Mapa com a posição GPS"></div>
-    <p id="mapaStatus" class="muted">Carregando mapa…</p>
-    <button id="bMapa" class="secondary full-button" type="button">Abrir no OpenStreetMap</button>
-  </section>
-
-  <section id="refsBox">
-    <h2>Pontos de referência próximos</h2>
-    <ul id="refs" aria-live="polite">
-      <li class="muted">Aguardando localização GPS…</li>
-    </ul>
-  </section>
-
-  <section id="botoes" aria-label="Ações">
-    <button id="bPanico" type="button">🚨 PÂNICO / APOIO</button>
-    <button id="bVoz" class="secondary" type="button" aria-pressed="false">Voz desligada</button>
-    <button id="bCopiar" class="secondary" type="button">Copiar localização</button>
-  </section>
-
-  <footer>
-    <span id="coord">Coordenadas aguardando GPS</span>
-    <span>
-      Dados ©
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
-    </span>
-  </footer>
+  <footer><span id="coord">Coordenadas aguardando GPS</span><span>Dados © OpenStreetMap</span></footer>
 </body>
 </html>
