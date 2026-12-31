@@ -898,7 +898,7 @@ async function searchNearbyPoints() {
         const nearestHealth = allUnique.filter(item => item.isHealth).sort(byDistance)[0];
         const nearestSchool = allUnique.filter(item => item.isSchool).sort(byDistance)[0];
         const priorityIds = new Set([nearestRoad, nearestHealth, nearestSchool].filter(Boolean).map(item => item.id));
-        const otherReferences = allUnique.filter(item => !priorityIds.has(item.id)).sort(byDistance);
+        const otherReferences = allUnique.filter(item => !item.isRoad && !priorityIds.has(item.id)).sort(byDistance);
         const unique = [
             ...(nearestRoad ? [nearestRoad] : []),
             ...(nearestHealth ? [nearestHealth] : []),
