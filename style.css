@@ -56,6 +56,8 @@ button { font: inherit; }
 h2 { margin-bottom: 5px; color: #aab1bc; font-size: 15px; font-weight: 650; }
 #mov { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 #mov p { font-size: 21px; font-weight: 750; }
+.previsao-box { grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid #30343b; }
+#previsao { font-size: 18px; font-weight: 750; color: #fff; }
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #mapa { height: 270px; width: 100%; border: 1px solid #454545; border-radius: 13px; background: #171717; z-index: 1; }
 .leaflet-container { background: #171717; font-family: inherit; }
