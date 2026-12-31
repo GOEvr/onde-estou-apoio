@@ -1,8 +1,8 @@
 "use strict";
 
 /* =========================================================
-   ONDE ESTOU - APOIO | VERSÃO 2.5
-   Bairro identificado pelo Photon, com Nominatim como alternativa.
+   ONDE ESTOU - APOIO | VERSÃO 2.6
+   Bairro pela malha territorial, previsão de bairro e estado de movimento.
    Arquivo: app.js
    Dependência: ./bairros-volta-redonda.geojson
    ========================================================= */
@@ -57,7 +57,10 @@ const state = {
     bairroCandidato: "",
     bairroContagem: 0,
     bairroConfirmado: "",
-    bairroAncora: null
+    bairroAncora: null,
+    lastBairroSampleTimestamp: 0,
+    previsaoBairro: "",
+    previsaoContagem: 0
 };
 
 /* 1. DISTÂNCIA */
@@ -120,6 +123,7 @@ async function carregarBairros() {
 
         if (state.position) {
             atualizarBairroPelaCoordenada();
+            atualizarPrevisaoBairro();
         }
 
         return true;
@@ -279,6 +283,9 @@ function atualizarBairroPelaCoordenada() {
     if (!state.position || !state.bairros) return;
 
     const p = state.position;
+    const sampleTimestamp = Number(p.timestamp) || state.positionAt;
+    if (sampleTimestamp && sampleTimestamp === state.lastBairroSampleTimestamp) return;
+    state.lastBairroSampleTimestamp = sampleTimestamp;
     const district = identificarBairro(p.lat, p.lon);
     const accuracy = Number(p.accuracy);
 
@@ -305,7 +312,7 @@ function atualizarBairroPelaCoordenada() {
     }
 
     if (!state.bairroConfirmado) {
-        if (state.bairroContagem >= 3) {
+        if (state.bairroContagem >= 2) {
             state.bairroConfirmado = district;
             state.bairroAncora = { lat: p.lat, lon: p.lon };
         }
@@ -314,9 +321,9 @@ function atualizarBairroPelaCoordenada() {
             ? distanceMeters(state.bairroAncora, p)
             : 0;
 
-        // Evita alternância na divisa: só troca após deslocamento
-        // real e três leituras consecutivas no novo polígono.
-        if (deslocamento >= 150 && state.bairroContagem >= 3) {
+        // A troca exige deslocamento real e duas amostras GPS distintas
+        // no novo polígono; leituras repetidas não contam novamente.
+        if (deslocamento >= 100 && state.bairroContagem >= 2) {
             state.bairroConfirmado = district;
             state.bairroAncora = { lat: p.lat, lon: p.lon };
         }
@@ -328,9 +335,9 @@ function atualizarBairroPelaCoordenada() {
     montarEnderecoCompleto();
     renderPosition();
 
-    console.info("Validação do bairro pela malha IBGE:", {
+    console.info("Validação do bairro pela malha territorial:", {
         candidato: district,
-        leituras: state.bairroContagem,
+        leiturasGPSDistintas: state.bairroContagem,
         precisao: Math.round(accuracy),
         confirmado: state.address.district,
         deslocamentoDaAncora: state.bairroAncora
@@ -338,6 +345,89 @@ function atualizarBairroPelaCoordenada() {
             : 0
     });
 }
+
+function projetarCoordenada(lat, lon, heading, metros) {
+    const distanciaAngular = metros / 6371000;
+    const rumo = heading * RAD;
+    const latitude = lat * RAD;
+    const lat2 = Math.asin(
+        Math.sin(latitude) * Math.cos(distanciaAngular) +
+        Math.cos(latitude) * Math.sin(distanciaAngular) * Math.cos(rumo)
+    );
+    const lon2 = lon * RAD + Math.atan2(
+        Math.sin(rumo) * Math.sin(distanciaAngular) * Math.cos(latitude),
+        Math.cos(distanciaAngular) - Math.sin(latitude) * Math.sin(lat2)
+    );
+    return { lat: lat2 / RAD, lon: lon2 / RAD };
+}
+
+function atualizarPrevisaoBairro() {
+    const p = state.position;
+    if (!p || !state.bairros || !state.bairroConfirmado) {
+        setText("previsao", "Aguardando identificação do bairro");
+        return;
+    }
+
+    const accuracy = Number(p.accuracy);
+    const speed = Number(p.speed);
+    if (!Number.isFinite(speed) || speed < 0.6) {
+        state.previsaoBairro = "";
+        state.previsaoContagem = 0;
+        setText("previsao", "PARADO");
+        return;
+    }
+
+    if (!Number.isFinite(accuracy) || accuracy > 40 ||
+        !Number.isFinite(p.heading) || speed < 1.0) {
+        state.previsaoBairro = "";
+        state.previsaoContagem = 0;
+        setText("previsao", "Deslocamento detectado");
+        return;
+    }
+
+    let proximoBairro = "";
+    let distanciaDivisa = 0;
+
+    // Projeta a trajetória em passos de 10 m até 300 m à frente.
+    for (let metros = 10; metros <= 300; metros += 10) {
+        const ponto = projetarCoordenada(p.lat, p.lon, p.heading, metros);
+        const bairro = identificarBairro(ponto.lat, ponto.lon);
+        if (bairro && bairro !== state.bairroConfirmado) {
+            proximoBairro = bairro;
+            distanciaDivisa = metros;
+            break;
+        }
+    }
+
+    if (!proximoBairro || distanciaDivisa > 250) {
+        state.previsaoBairro = "";
+        state.previsaoContagem = 0;
+        setText("previsao", "Sem mudança de bairro prevista");
+        return;
+    }
+
+    if (state.previsaoBairro === proximoBairro) {
+        state.previsaoContagem += 1;
+    } else {
+        state.previsaoBairro = proximoBairro;
+        state.previsaoContagem = 1;
+    }
+
+    if (state.previsaoContagem >= 2) {
+        setText("previsao", `Em direção ao bairro ${proximoBairro}`);
+    } else {
+        setText("previsao", "Verificando direção…");
+    }
+
+    console.info("Previsão de bairro:", {
+        atual: state.bairroConfirmado,
+        previsto: proximoBairro,
+        distanciaEstimada: distanciaDivisa,
+        precisao: Math.round(accuracy),
+        heading: Math.round(p.heading)
+    });
+}
+
 function montarEnderecoCompleto() {
     state.address.full = [
         state.address.street,
@@ -372,9 +462,9 @@ function renderPosition() {
 
     setText(
         "vel",
-        p.speed != null && p.speed > 0.5
+        p.speed != null && p.speed >= 0.6
             ? `${Math.round(p.speed * 3.6)} km/h`
-            : ""
+            : "PARADO"
     );
 
     if (state.address.street) {
@@ -405,13 +495,13 @@ function renderPosition() {
 /* 5. SENTIDO */
 
 function updateHeading(p) {
-    if (
-        p.heading == null ||
-        !Number.isFinite(p.heading) ||
-        p.speed == null ||
-        p.speed < 0.8
-    ) {
-        setText("sentido", "–");
+    if (p.speed == null || !Number.isFinite(p.speed) || p.speed < 0.6) {
+        setText("sentido", "PARADO");
+        return;
+    }
+
+    if (p.heading == null || !Number.isFinite(p.heading) || p.speed < 1.0) {
+        setText("sentido", "Deslocando");
         return;
     }
 
@@ -629,10 +719,8 @@ async function reverseGeocode() {
     state.address.number = address.number || "";
     state.address.city = address.city || "";
 
-    // Recalcula o bairro pela coordenada GPS atual e não aceita
-    // que o geocodificador reverso substitua esse resultado.
-    atualizarBairroPelaCoordenada();
-
+    // O bairro é atualizado somente em amostras GPS novas (onPosition).
+    // A consulta de endereço não deve contar como uma segunda leitura.
     montarEnderecoCompleto();
 
     state.lastReverseAt = Date.now();
@@ -864,7 +952,8 @@ function onPosition(position) {
         lon: c.longitude,
         accuracy: c.accuracy,
         speed: c.speed,
-        heading: c.heading
+        heading: c.heading,
+        timestamp: position.timestamp
     };
 
     state.positionAt = Date.now();
@@ -878,6 +967,9 @@ function onPosition(position) {
     // Identifica o bairro mesmo se a consulta do Nominatim falhar.
     if (state.bairros) {
         atualizarBairroPelaCoordenada();
+        atualizarPrevisaoBairro();
+    } else {
+        setText("previsao", "Carregando base territorial…");
     }
 
     scheduleReverseGeocode();
@@ -1213,15 +1305,14 @@ document.addEventListener(
 
 async function initApp() {
     console.log(
-        "Onde Estou - Apoio V2.5 iniciado."
+        "Onde Estou - Apoio V2.6 iniciado."
     );
 
     initMap();
 
-    // Carrega a base territorial antes de iniciar o GPS.
-    await carregarBairros();
-
+    // GPS e base territorial iniciam em paralelo para não atrasar a posição.
     startGps();
+    carregarBairros();
     requestWakeLock();
 }
 
