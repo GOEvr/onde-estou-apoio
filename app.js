@@ -1305,7 +1305,7 @@ document.addEventListener(
 
 async function initApp() {
     console.log(
-        "Onde Estou - Apoio V2.6 iniciado."
+        "Onde Estou - Apoio V2.7 iniciado."
     );
 
     initMap();
