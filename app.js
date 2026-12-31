@@ -1,10 +1,10 @@
-
 "use strict";
 
 /* =========================================================
-   ONDE ESTOU - APOIO | VERSÃO 2.2
+   ONDE ESTOU - APOIO | VERSÃO 2.3
+   Bairro identificado por polígonos oficiais do IBGE 2022.
    Arquivo: app.js
-   Diagnóstico da identificação territorial
+   Dependência: ./bairros-volta-redonda.geojson
    ========================================================= */
 
 const $ = id => document.getElementById(id);
@@ -23,7 +23,8 @@ const CONFIG = {
     zoomMapa: 17,
     idioma: "pt-BR",
     tempoMaximoGPS: 20000,
-    idadeMaximaGPS: 2000
+    idadeMaximaGPS: 2000,
+    arquivoBairros: "./bairros-volta-redonda.geojson"
 };
 
 const state = {
@@ -50,7 +51,9 @@ const state = {
     poiRequest: 0,
     reverseTimer: null,
     poiTimer: null,
-    wakeLock: null
+    wakeLock: null,
+    bairros: null,
+    bairrosStatus: "carregando"
 };
 
 /* 1. DISTÂNCIA */
@@ -80,7 +83,215 @@ function clearWarning() {
     el.textContent = "";
 }
 
-/* 3. INFORMAÇÕES GPS */
+/* 3. BASE TERRITORIAL - BAIRROS DE VOLTA REDONDA */
+
+async function carregarBairros() {
+    try {
+        const response = await fetch(CONFIG.arquivoBairros, {
+            cache: "no-cache"
+        });
+
+        if (!response.ok) {
+            throw new Error(`GeoJSON HTTP ${response.status}`);
+        }
+
+        const geojson = await response.json();
+
+        if (
+            geojson.type !== "FeatureCollection" ||
+            !Array.isArray(geojson.features) ||
+            geojson.features.length === 0
+        ) {
+            throw new Error("Arquivo GeoJSON inválido ou vazio.");
+        }
+
+        state.bairros = geojson;
+        state.bairrosStatus = "carregado";
+
+        console.info(
+            "Base territorial carregada:",
+            geojson.features.length,
+            "bairros."
+        );
+
+        if (state.position) {
+            atualizarBairroPelaCoordenada();
+        }
+
+        return true;
+
+    } catch (error) {
+        state.bairros = null;
+        state.bairrosStatus = "erro";
+
+        console.error(
+            "Não foi possível carregar a base de bairros:",
+            error
+        );
+
+        setText(
+            "statusEndereco",
+            "Base de bairros indisponível. Coordenadas GPS continuam disponíveis."
+        );
+
+        return false;
+    }
+}
+
+/* Verifica se um ponto está sobre um segmento do anel. */
+
+function pontoSobreSegmento(point, a, b) {
+    const [x, y] = point;
+    const [x1, y1] = a;
+    const [x2, y2] = b;
+
+    const cross =
+        (x - x1) * (y2 - y1) -
+        (y - y1) * (x2 - x1);
+
+    const escala = Math.max(
+        1,
+        Math.abs(x2 - x1) + Math.abs(y2 - y1)
+    );
+
+    if (Math.abs(cross) > 1e-10 * escala) {
+        return false;
+    }
+
+    const dot =
+        (x - x1) * (x2 - x1) +
+        (y - y1) * (y2 - y1);
+
+    if (dot < -1e-10) return false;
+
+    const lengthSquared =
+        (x2 - x1) ** 2 +
+        (y2 - y1) ** 2;
+
+    return dot <= lengthSquared + 1e-10;
+}
+
+/* Ray casting, incluindo pontos que estejam exatamente na borda. */
+
+function pontoNoAnel(point, ring) {
+    const [x, y] = point;
+    let dentro = false;
+
+    for (
+        let i = 0, j = ring.length - 1;
+        i < ring.length;
+        j = i++
+    ) {
+        const a = ring[j];
+        const b = ring[i];
+
+        if (pontoSobreSegmento(point, a, b)) {
+            return true;
+        }
+
+        const cruza =
+            ((b[1] > y) !== (a[1] > y)) &&
+            (
+                x <
+                (a[0] - b[0]) *
+                (y - b[1]) /
+                (a[1] - b[1]) +
+                b[0]
+            );
+
+        if (cruza) dentro = !dentro;
+    }
+
+    return dentro;
+}
+
+function pontoNoPoligono(point, polygon) {
+    if (
+        !polygon ||
+        !polygon.length ||
+        !pontoNoAnel(point, polygon[0])
+    ) {
+        return false;
+    }
+
+    // Anéis internos representam buracos.
+    for (let i = 1; i < polygon.length; i++) {
+        if (pontoNoAnel(point, polygon[i])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function identificarBairro(lat, lon) {
+    if (
+        !state.bairros ||
+        !Array.isArray(state.bairros.features)
+    ) {
+        return "";
+    }
+
+    // GeoJSON utiliza [longitude, latitude].
+    const point = [lon, lat];
+
+    for (const feature of state.bairros.features) {
+        const geometry = feature.geometry;
+
+        if (!geometry) continue;
+
+        let encontrado = false;
+
+        if (geometry.type === "Polygon") {
+            encontrado = pontoNoPoligono(
+                point,
+                geometry.coordinates
+            );
+
+        } else if (geometry.type === "MultiPolygon") {
+            encontrado = geometry.coordinates.some(
+                polygon => pontoNoPoligono(point, polygon)
+            );
+        }
+
+        if (encontrado) {
+            return feature.properties?.NM_BAIRRO || "";
+        }
+    }
+
+    return "";
+}
+
+function atualizarBairroPelaCoordenada() {
+    if (!state.position) return;
+
+    const district = identificarBairro(
+        state.position.lat,
+        state.position.lon
+    );
+
+    state.address.district =
+        district || "Bairro não confirmado";
+
+    montarEnderecoCompleto();
+    renderPosition();
+
+    console.info(
+        "Bairro identificado pela malha IBGE:",
+        state.address.district
+    );
+}
+
+function montarEnderecoCompleto() {
+    state.address.full = [
+        state.address.street,
+        state.address.number,
+        state.address.district,
+        state.address.city
+    ].filter(Boolean).join(", ");
+}
+
+/* 4. INFORMAÇÕES GPS */
 
 function renderPosition() {
     const p = state.position;
@@ -91,58 +302,94 @@ function renderPosition() {
     const gps = $("gps");
     if (gps) gps.classList.remove("ruim");
 
-    setText("precisao",
-        Number.isFinite(p.accuracy) ? `${Math.round(p.accuracy)} m` : "–");
+    setText(
+        "precisao",
+        Number.isFinite(p.accuracy)
+            ? `${Math.round(p.accuracy)} m`
+            : "–"
+    );
 
-    setText("coord", `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`);
+    setText(
+        "coord",
+        `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`
+    );
 
-    setText("vel",
+    setText(
+        "vel",
         p.speed != null && p.speed > 0.5
             ? `${Math.round(p.speed * 3.6)} km/h`
-            : "");
+            : ""
+    );
 
     if (state.address.street) {
         setText("rua", state.address.street);
-        setText("altura",
-            state.address.number ? `Nº ${state.address.number}` : "");
-        setText("bairro",
-            state.address.district || "Bairro não identificado");
-        setText("cidade",
-            state.address.city || "Município não identificado");
-        setText("statusEndereco",
-            "Endereço estimado pela base cartográfica OpenStreetMap.");
+
+        setText(
+            "altura",
+            state.address.number
+                ? `Nº ${state.address.number}`
+                : ""
+        );
+
+        setText(
+            "bairro",
+            state.address.district || "Bairro não confirmado"
+        );
+
+        setText(
+            "cidade",
+            state.address.city || "Município não identificado"
+        );
+
     } else {
         setText("rua", "Localizando endereço…");
     }
 }
 
-/* 4. SENTIDO */
+/* 5. SENTIDO */
 
 function updateHeading(p) {
-    if (p.heading == null || !Number.isFinite(p.heading) ||
-        p.speed == null || p.speed < 0.8) {
+    if (
+        p.heading == null ||
+        !Number.isFinite(p.heading) ||
+        p.speed == null ||
+        p.speed < 0.8
+    ) {
         setText("sentido", "–");
         return;
     }
 
     const directions = [
-        "Norte", "Nordeste", "Leste", "Sudeste",
-        "Sul", "Sudoeste", "Oeste", "Noroeste"
+        "Norte",
+        "Nordeste",
+        "Leste",
+        "Sudeste",
+        "Sul",
+        "Sudoeste",
+        "Oeste",
+        "Noroeste"
     ];
 
-    setText("sentido", directions[Math.round(p.heading / 45) % 8]);
+    setText(
+        "sentido",
+        directions[Math.round(p.heading / 45) % 8]
+    );
 }
 
-/* 5. MAPA */
+/* 6. MAPA */
 
 function initMap() {
     if (!window.L) {
-        setText("mapaStatus", "Não foi possível carregar a biblioteca do mapa.");
+        setText(
+            "mapaStatus",
+            "Não foi possível carregar a biblioteca do mapa."
+        );
         return;
     }
 
-    state.map = L.map("mapa", { zoomControl: true })
-        .setView([-22.50, -44.10], 14);
+    state.map = L.map("mapa", {
+        zoomControl: true
+    }).setView([-22.50, -44.10], 14);
 
     L.tileLayer(
         "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -158,15 +405,22 @@ function initMap() {
 
 function updateMap() {
     const p = state.position;
+
     if (!state.map || !p) return;
 
     const latlng = [p.lat, p.lon];
-    const radius = Math.max(1, Number(p.accuracy) || 10);
+
+    const radius = Math.max(
+        1,
+        Number(p.accuracy) || 10
+    );
 
     if (!state.marker) {
         state.marker = L.marker(latlng)
             .addTo(state.map)
-            .bindPopup("Posição informada pelo GPS do aparelho");
+            .bindPopup(
+                "Posição informada pelo GPS do aparelho"
+            );
 
         state.accuracyCircle = L.circle(latlng, {
             radius,
@@ -176,18 +430,25 @@ function updateMap() {
             weight: 2
         }).addTo(state.map);
 
-        state.map.setView(latlng, CONFIG.zoomMapa);
+        state.map.setView(
+            latlng,
+            CONFIG.zoomMapa
+        );
+
     } else {
         state.marker.setLatLng(latlng);
+
         state.accuracyCircle.setLatLng(latlng);
         state.accuracyCircle.setRadius(radius);
     }
 
-    setText("mapaStatus",
-        `Marcador: posição GPS. Precisão estimada: ${Math.round(radius)} m.`);
+    setText(
+        "mapaStatus",
+        `Marcador: posição GPS. Precisão estimada: ${Math.round(radius)} m.`
+    );
 }
 
-/* 6. PONTOS DE REFERÊNCIA */
+/* 7. PONTOS DE REFERÊNCIA */
 
 function renderPoiMessage(message) {
     const ul = $("refs");
@@ -198,71 +459,48 @@ function renderPoiMessage(message) {
     const li = document.createElement("li");
     li.className = "muted";
     li.textContent = message;
+
     ul.appendChild(li);
 }
 
-/* 7. ENDEREÇO - NOMINATIM */
+/* 8. ENDEREÇO - NOMINATIM + BAIRRO IBGE */
 
 function scheduleReverseGeocode() {
-    if (state.reverseTimer) clearTimeout(state.reverseTimer);
-    state.reverseTimer = setTimeout(reverseGeocode, 1200);
-}
-
-/*
- * Seleção provisória.
- * Os campos originais são registrados no console.
- * Não presumimos que city_district seja sempre bairro.
- */
-
-function getDistrict(a) {
-    const fields = [
-        "suburb",
-        "neighbourhood",
-        "city_district",
-        "quarter",
-        "residential",
-        "hamlet",
-        "borough"
-    ];
-
-    const available = fields
-        .map(field => ({ campo: field, valor: a[field] || "" }))
-        .filter(item => item.valor);
-
-    console.table(available);
-
-    const priority = [
-        "neighbourhood",
-        "quarter",
-        "suburb",
-        "city_district",
-        "residential",
-        "hamlet",
-        "borough"
-    ];
-
-    for (const field of priority) {
-        if (typeof a[field] === "string" && a[field].trim()) {
-            return a[field].trim();
-        }
+    if (state.reverseTimer) {
+        clearTimeout(state.reverseTimer);
     }
 
-    return "";
+    state.reverseTimer = setTimeout(
+        reverseGeocode,
+        1200
+    );
 }
 
 async function reverseGeocode() {
     const p = state.position;
     if (!p) return;
 
-    if (Date.now() - state.lastReverseAt <
-        CONFIG.intervaloEndereco) return;
+    if (
+        Date.now() - state.lastReverseAt <
+        CONFIG.intervaloEndereco
+    ) {
+        return;
+    }
 
-    if (state.lastReversePosition &&
+    if (
+        state.lastReversePosition &&
         distanceMeters(p, state.lastReversePosition) <
-        CONFIG.deslocamentoEndereco) return;
+        CONFIG.deslocamentoEndereco
+    ) {
+        return;
+    }
 
     const requestId = ++state.reverseRequest;
-    const requestPosition = { lat: p.lat, lon: p.lon };
+
+    const requestPosition = {
+        lat: p.lat,
+        lon: p.lon
+    };
 
     const url = new URL(
         "https://nominatim.openstreetmap.org/reverse"
@@ -278,39 +516,40 @@ async function reverseGeocode() {
 
     try {
         const response = await fetch(url.toString(), {
-            headers: { "Accept-Language": CONFIG.idioma }
+            headers: {
+                "Accept-Language": CONFIG.idioma
+            }
         });
 
         if (!response.ok) {
-            throw new Error(`Nominatim HTTP ${response.status}`);
+            throw new Error(
+                `Nominatim HTTP ${response.status}`
+            );
         }
 
         const data = await response.json();
 
         if (requestId !== state.reverseRequest) return;
+
         if (!data || !data.address) {
             throw new Error("Endereço não encontrado");
         }
 
         const a = data.address;
 
-        // DIAGNÓSTICO COMPLETO
         console.group("DIAGNÓSTICO NOMINATIM - ONDE ESTOU");
-        console.log("Coordenadas consultadas:", requestPosition);
-        console.log("Endereço completo:", data.display_name);
-        console.log("Resposta JSON completa:", data);
-        console.table([
-            { campo: "suburb", valor: a.suburb || "" },
-            { campo: "neighbourhood", valor: a.neighbourhood || "" },
-            { campo: "city_district", valor: a.city_district || "" },
-            { campo: "quarter", valor: a.quarter || "" },
-            { campo: "residential", valor: a.residential || "" },
-            { campo: "hamlet", valor: a.hamlet || "" },
-            { campo: "borough", valor: a.borough || "" },
-            { campo: "municipality", valor: a.municipality || "" },
-            { campo: "city", valor: a.city || "" },
-            { campo: "town", valor: a.town || "" }
-        ]);
+        console.log(
+            "Coordenadas consultadas:",
+            requestPosition
+        );
+        console.log(
+            "Endereço completo:",
+            data.display_name
+        );
+        console.log(
+            "Resposta JSON completa:",
+            data
+        );
         console.groupEnd();
 
         const street =
@@ -324,7 +563,6 @@ async function reverseGeocode() {
             "Via não identificada";
 
         const number = a.house_number || "";
-        const district = getDistrict(a);
 
         const city =
             a.city ||
@@ -336,70 +574,122 @@ async function reverseGeocode() {
 
         const currentPosition = state.position;
 
-        if (!currentPosition ||
-            distanceMeters(requestPosition, currentPosition) > 100) {
+        if (
+            !currentPosition ||
+            distanceMeters(
+                requestPosition,
+                currentPosition
+            ) > 100
+        ) {
             return;
         }
 
-        state.address = {
-            street,
-            number,
-            district,
-            city,
-            full: [street, number, district, city]
-                .filter(Boolean)
-                .join(", ")
-        };
+        state.address.street = street;
+        state.address.number = number;
+        state.address.city = city;
+
+        // O bairro vem exclusivamente do polígono IBGE.
+        state.address.district =
+            identificarBairro(
+                requestPosition.lat,
+                requestPosition.lon
+            ) || "Bairro não confirmado";
+
+        montarEnderecoCompleto();
 
         state.lastReverseAt = Date.now();
         state.lastReversePosition = requestPosition;
 
         renderPosition();
 
-        if (state.voiceOn) speakAddress();
+        if (state.voiceOn) {
+            speakAddress();
+        }
 
-        console.log("Endereço exibido:", state.address);
+        setText(
+            "statusEndereco",
+            state.bairros
+                ? "Rua e número estimados pelo OpenStreetMap; bairro identificado pela malha IBGE 2022."
+                : "Endereço estimado pelo OpenStreetMap. Base territorial de bairros indisponível."
+        );
 
-        setText("statusEndereco",
-            "Endereço estimado pelo OpenStreetMap. Diagnóstico disponível no console.");
+        console.log(
+            "Endereço exibido:",
+            state.address
+        );
 
     } catch (error) {
-        console.warn("Falha na consulta de endereço:", error);
+        console.warn(
+            "Falha na consulta de endereço:",
+            error
+        );
 
         if (requestId === state.reverseRequest) {
             state.lastReverseAt = Date.now();
+
             setText("rua", "Endereço não confirmado");
             setText("altura", "");
-            setText("bairro", "");
+
+            setText(
+                "bairro",
+                identificarBairro(
+                    requestPosition.lat,
+                    requestPosition.lon
+                ) || "Bairro não confirmado"
+            );
+
             setText("cidade", "");
-            setText("statusEndereco",
-                "As coordenadas GPS continuam disponíveis.");
+
+            setText(
+                "statusEndereco",
+                "As coordenadas GPS continuam disponíveis."
+            );
         }
     }
 }
 
-/* 8. CONSULTA OVERPASS */
+/* 9. CONSULTA OVERPASS */
 
 function schedulePoiSearch() {
-    if (state.poiTimer) clearTimeout(state.poiTimer);
-    state.poiTimer = setTimeout(searchNearbyPoints, 1800);
+    if (state.poiTimer) {
+        clearTimeout(state.poiTimer);
+    }
+
+    state.poiTimer = setTimeout(
+        searchNearbyPoints,
+        1800
+    );
 }
 
 async function searchNearbyPoints() {
     const p = state.position;
     if (!p) return;
 
-    if (Date.now() - state.lastPoiAt <
-        CONFIG.intervaloReferencias) return;
+    if (
+        Date.now() - state.lastPoiAt <
+        CONFIG.intervaloReferencias
+    ) {
+        return;
+    }
 
-    if (state.lastPoiPosition &&
+    if (
+        state.lastPoiPosition &&
         distanceMeters(p, state.lastPoiPosition) <
-        CONFIG.deslocamentoReferencias) return;
+        CONFIG.deslocamentoReferencias
+    ) {
+        return;
+    }
 
     const requestId = ++state.poiRequest;
-    const requestPosition = { lat: p.lat, lon: p.lon };
 
-    renderPoiMessage("Consultando referências em até 1 km…");
+    const requestPosition = {
+        lat: p.lat,
+        lon: p.lon
+    };
+
+    renderPoiMessage(
+        "Consultando referências em até 1 km…"
+    );
 
     const query = `
         [out:json][timeout:25];
@@ -424,32 +714,56 @@ async function searchNearbyPoints() {
                     "Content-Type":
                         "application/x-www-form-urlencoded;charset=UTF-8"
                 },
-                body: `data=${encodeURIComponent(query)}`
+                body:
+                    `data=${encodeURIComponent(query)}`
             }
         );
 
         if (!response.ok) {
-            throw new Error(`Overpass HTTP ${response.status}`);
+            throw new Error(
+                `Overpass HTTP ${response.status}`
+            );
         }
 
         const data = await response.json();
+
         if (requestId !== state.poiRequest) return;
 
         const currentPosition = state.position;
-        if (!currentPosition ||
-            distanceMeters(requestPosition, currentPosition) > 150) return;
+
+        if (
+            !currentPosition ||
+            distanceMeters(
+                requestPosition,
+                currentPosition
+            ) > 150
+        ) {
+            return;
+        }
 
         const items = (data.elements || [])
             .map(element => {
-                const lat = element.lat ?? element.center?.lat;
-                const lon = element.lon ?? element.center?.lon;
+                const lat =
+                    element.lat ??
+                    element.center?.lat;
 
-                if (lat == null || lon == null || !element.tags?.name) {
+                const lon =
+                    element.lon ??
+                    element.center?.lon;
+
+                if (
+                    lat == null ||
+                    lon == null ||
+                    !element.tags?.name
+                ) {
                     return null;
                 }
 
                 const meters = Math.round(
-                    distanceMeters(requestPosition, { lat, lon })
+                    distanceMeters(
+                        requestPosition,
+                        { lat, lon }
+                    )
                 );
 
                 const category =
@@ -469,12 +783,16 @@ async function searchNearbyPoints() {
                     category
                 };
             })
-            .filter(item =>
-                item && item.meters <= CONFIG.raioReferencias
+            .filter(
+                item =>
+                    item &&
+                    item.meters <= CONFIG.raioReferencias
             );
 
         const unique = [
-            ...new Map(items.map(item => [item.id, item])).values()
+            ...new Map(
+                items.map(item => [item.id, item])
+            ).values()
         ]
             .sort((a, b) => a.meters - b.meters)
             .slice(0, 10);
@@ -488,6 +806,10 @@ async function searchNearbyPoints() {
             renderPoiMessage(
                 "Nenhum ponto cadastrado em um raio de 1 km."
             );
+
+            state.lastPoiAt = Date.now();
+            state.lastPoiPosition = requestPosition;
+
             return;
         }
 
@@ -496,10 +818,14 @@ async function searchNearbyPoints() {
 
             const name = document.createElement("span");
             name.className = "poi-name";
-            name.textContent = item.name +
-                (item.category
-                    ? ` · ${item.category.replaceAll("_", " ")}`
-                    : "");
+
+            name.textContent =
+                item.name +
+                (
+                    item.category
+                        ? ` · ${item.category.replaceAll("_", " ")}`
+                        : ""
+                );
 
             const distance = document.createElement("span");
             distance.className = "poi-distance";
@@ -513,7 +839,10 @@ async function searchNearbyPoints() {
         state.lastPoiPosition = requestPosition;
 
     } catch (error) {
-        console.warn("Falha na consulta de pontos próximos:", error);
+        console.warn(
+            "Falha na consulta de pontos próximos:",
+            error
+        );
 
         if (requestId === state.poiRequest) {
             renderPoiMessage(
@@ -523,7 +852,7 @@ async function searchNearbyPoints() {
     }
 }
 
-/* 9. RECEBIMENTO GPS */
+/* 10. RECEBIMENTO GPS */
 
 function onPosition(position) {
     const c = position.coords;
@@ -539,15 +868,21 @@ function onPosition(position) {
     state.positionAt = Date.now();
 
     clearWarning();
+
     renderPosition();
     updateHeading(state.position);
     updateMap();
+
+    // Identifica o bairro mesmo se a consulta do Nominatim falhar.
+    if (state.bairros) {
+        atualizarBairroPelaCoordenada();
+    }
 
     scheduleReverseGeocode();
     schedulePoiSearch();
 }
 
-/* 10. ERROS GPS */
+/* 11. ERROS GPS */
 
 function onPositionError(error) {
     const messages = {
@@ -562,11 +897,14 @@ function onPositionError(error) {
     if (gps) gps.classList.add("ruim");
 
     setText("rua", "Localização indisponível");
-    showWarning(messages[error.code] ||
-        "Não foi possível obter a localização.");
+
+    showWarning(
+        messages[error.code] ||
+        "Não foi possível obter a localização."
+    );
 }
 
-/* 11. MONITORAMENTO GPS */
+/* 12. MONITORAMENTO GPS */
 
 function startGps() {
     if (!("geolocation" in navigator)) {
@@ -575,7 +913,9 @@ function startGps() {
     }
 
     if (state.watchId !== null) {
-        navigator.geolocation.clearWatch(state.watchId);
+        navigator.geolocation.clearWatch(
+            state.watchId
+        );
     }
 
     state.watchId = navigator.geolocation.watchPosition(
@@ -589,18 +929,25 @@ function startGps() {
     );
 }
 
-/* 12. VOZ */
+/* 13. VOZ */
 
 function speakAddress() {
-    if (!state.address.full ||
-        state.address.full === state.lastSpoken) return;
+    if (
+        !state.address.full ||
+        state.address.full === state.lastSpoken
+    ) {
+        return;
+    }
 
-    if (!("speechSynthesis" in window)) return;
+    if (!("speechSynthesis" in window)) {
+        return;
+    }
 
     state.lastSpoken = state.address.full;
 
-    const utterance =
-        new SpeechSynthesisUtterance(state.address.full);
+    const utterance = new SpeechSynthesisUtterance(
+        state.address.full
+    );
 
     utterance.lang = "pt-BR";
     utterance.rate = 1;
@@ -620,21 +967,27 @@ if (voiceButton) {
             String(state.voiceOn)
         );
 
-        setText("bVoz",
-            state.voiceOn ? "Voz ligada" : "Voz desligada");
+        setText(
+            "bVoz",
+            state.voiceOn
+                ? "Voz ligada"
+                : "Voz desligada"
+        );
 
         if (state.voiceOn) {
             speakAddress();
+
         } else if ("speechSynthesis" in window) {
             window.speechSynthesis.cancel();
         }
     });
 }
 
-/* 13. TEXTO DE LOCALIZAÇÃO */
+/* 14. TEXTO DE LOCALIZAÇÃO */
 
 function locationText() {
     const p = state.position;
+
     const lat = p.lat.toFixed(6);
     const lon = p.lon.toFixed(6);
 
@@ -649,47 +1002,70 @@ function locationText() {
     ].join("\n");
 }
 
-/* 14. COPIAR */
+/* 15. COPIAR */
 
 const copyButton = $("bCopiar");
 
 if (copyButton) {
     copyButton.addEventListener("click", async () => {
-        if (!state.position ||
-            Date.now() - state.positionAt > 30000) {
-            alert("Aguarde uma leitura GPS atualizada.");
+        if (
+            !state.position ||
+            Date.now() - state.positionAt > 30000
+        ) {
+            alert(
+                "Aguarde uma leitura GPS atualizada."
+            );
             return;
         }
 
         try {
-            await navigator.clipboard.writeText(locationText());
+            await navigator.clipboard.writeText(
+                locationText()
+            );
+
             setText("bCopiar", "Copiado!");
 
             setTimeout(() => {
-                setText("bCopiar", "Copiar localização");
+                setText(
+                    "bCopiar",
+                    "Copiar localização"
+                );
             }, 1600);
 
         } catch (error) {
             console.error(error);
-            alert("Não foi possível copiar a localização.");
+
+            alert(
+                "Não foi possível copiar a localização."
+            );
         }
     });
 }
 
-/* 15. PÂNICO / APOIO */
+/* 16. PÂNICO / APOIO */
 
 const panicButton = $("bPanico");
 
 if (panicButton) {
     panicButton.addEventListener("click", () => {
-        if (!state.position ||
-            Date.now() - state.positionAt > 30000) {
-            alert("Aguarde uma leitura GPS atualizada.");
+        if (
+            !state.position ||
+            Date.now() - state.positionAt > 30000
+        ) {
+            alert(
+                "Aguarde uma leitura GPS atualizada."
+            );
             return;
         }
 
         if (navigator.vibrate) {
-            navigator.vibrate([200, 100, 200, 100, 400]);
+            navigator.vibrate([
+                200,
+                100,
+                200,
+                100,
+                400
+            ]);
         }
 
         const p = state.position;
@@ -714,7 +1090,7 @@ if (panicButton) {
     });
 }
 
-/* 16. ABRIR MAPA */
+/* 17. ABRIR MAPA */
 
 function openMap() {
     if (!state.position) {
@@ -727,13 +1103,20 @@ function openMap() {
     const url =
         `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=18/${p.lat}/${p.lon}`;
 
-    window.open(url, "_blank", "noopener,noreferrer");
+    window.open(
+        url,
+        "_blank",
+        "noopener,noreferrer"
+    );
 }
 
 const mapButton = $("bMapa");
-if (mapButton) mapButton.addEventListener("click", openMap);
 
-/* 17. CENTRALIZAR */
+if (mapButton) {
+    mapButton.addEventListener("click", openMap);
+}
+
+/* 18. CENTRALIZAR */
 
 const centerButton = $("bCentralizar");
 
@@ -741,23 +1124,30 @@ if (centerButton) {
     centerButton.addEventListener("click", () => {
         if (state.map && state.position) {
             state.map.setView(
-                [state.position.lat, state.position.lon],
+                [
+                    state.position.lat,
+                    state.position.lon
+                ],
                 18
             );
+
         } else {
             alert("Aguardando posição GPS.");
         }
     });
 }
 
-/* 18. INSTALAÇÃO PWA */
+/* 19. INSTALAÇÃO PWA */
 
 const closeInstallButton = $("bFecharInst");
 
 if (closeInstallButton) {
     closeInstallButton.addEventListener("click", () => {
         const install = $("inst");
-        if (install) install.hidden = true;
+
+        if (install) {
+            install.hidden = true;
+        }
 
         try {
             localStorage.setItem(
@@ -775,7 +1165,9 @@ try {
         ) === "1";
 
     const standalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
+        window.matchMedia(
+            "(display-mode: standalone)"
+        ).matches ||
         navigator.standalone;
 
     const install = $("inst");
@@ -783,9 +1175,10 @@ try {
     if (install && !dismissed && !standalone) {
         install.hidden = false;
     }
+
 } catch (_) {}
 
-/* 19. WAKE LOCK */
+/* 20. WAKE LOCK */
 
 async function requestWakeLock() {
     try {
@@ -793,25 +1186,39 @@ async function requestWakeLock() {
             state.wakeLock =
                 await navigator.wakeLock.request("screen");
         }
+
     } catch (error) {
-        console.info("Wake Lock não disponível:", error);
+        console.info(
+            "Wake Lock não disponível:",
+            error
+        );
     }
 }
 
-/* 20. RETORNO AO APLICATIVO */
+/* 21. RETORNO AO APLICATIVO */
 
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-        startGps();
-        requestWakeLock();
+document.addEventListener(
+    "visibilitychange",
+    () => {
+        if (!document.hidden) {
+            startGps();
+            requestWakeLock();
+        }
     }
-});
+);
 
-/* 21. INICIALIZAÇÃO */
+/* 22. INICIALIZAÇÃO */
 
-function initApp() {
-    console.log("Onde Estou - Apoio V2.2 iniciado.");
+async function initApp() {
+    console.log(
+        "Onde Estou - Apoio V2.3 iniciado."
+    );
+
     initMap();
+
+    // Carrega a base territorial antes de iniciar o GPS.
+    await carregarBairros();
+
     startGps();
     requestWakeLock();
 }
