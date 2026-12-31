@@ -490,18 +490,14 @@ async function reverseGeocode() {
     let address = null;
     let source = "";
 
-    // Photon é a fonte primária, como no aplicativo original.
+    // Reproduz a chamada do aplicativo original: sem parâmetros extras
+    // e sem cabeçalhos personalizados.
     try {
-        const url = new URL("https://photon.komoot.io/reverse");
-        url.search = new URLSearchParams({
-            lat: String(p.lat),
-            lon: String(p.lon),
-            lang: "pt"
-        }).toString();
+        const photonUrl =
+            "https://photon.komoot.io/reverse" +
+            `?lat=${p.lat.toFixed(6)}&lon=${p.lon.toFixed(6)}`;
 
-        const response = await fetch(url.toString(), {
-            headers: { "Accept-Language": CONFIG.idioma }
-        });
+        const response = await fetch(photonUrl);
         if (!response.ok) throw new Error(`Photon HTTP ${response.status}`);
 
         const data = await response.json();
