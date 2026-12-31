@@ -1,15 +1,15 @@
-
 "use strict";
 
 /* =========================================================
    ONDE ESTOU - APOIO
-   Versão 2.0
+   Versão 2.1
    Arquivo: app.js
 
    Recursos:
    - Geolocalização GPS
    - Monitoramento contínuo da posição
    - Geocodificação reversa com Nominatim
+   - Identificação aprimorada de bairro
    - Mapa Leaflet / OpenStreetMap
    - Círculo de precisão GPS
    - Pontos de referência via Overpass API
@@ -184,7 +184,11 @@ function renderPosition() {
 
     setText("gpsTxt", "GPS ativo");
 
-    $("gps").classList.remove("ruim");
+    const gpsElement = $("gps");
+
+    if (gpsElement) {
+        gpsElement.classList.remove("ruim");
+    }
 
     setText(
 
@@ -526,6 +530,74 @@ function scheduleReverseGeocode() {
 }
 
 
+/*
+ * Identifica o bairro usando os campos territoriais
+ * retornados pelo Nominatim.
+ *
+ * A prioridade inicial considera city_district,
+ * neighbourhood, quarter e suburb.
+ *
+ * A ordem deverá ser validada em outras localidades,
+ * pois a estrutura administrativa varia.
+ */
+
+function getDistrict(address) {
+
+    const candidates = [
+
+        address.city_district,
+
+        address.neighbourhood,
+
+        address.quarter,
+
+        address.suburb
+
+    ];
+
+    const selected = candidates.find(value =>
+
+        typeof value === "string" &&
+
+        value.trim() !== ""
+
+    );
+
+    console.log(
+
+        "Campos territoriais do Nominatim:",
+
+        {
+
+            city_district: address.city_district,
+
+            neighbourhood: address.neighbourhood,
+
+            quarter: address.quarter,
+
+            suburb: address.suburb
+
+        }
+
+    );
+
+    console.log(
+
+        "Bairro selecionado:",
+
+        selected || "Não identificado"
+
+    );
+
+    return selected
+
+        ? selected.trim()
+
+        : "";
+
+}
+
+
 async function reverseGeocode() {
 
     const p = state.position;
@@ -565,18 +637,15 @@ async function reverseGeocode() {
     }
 
 
-    state.lastReverseAt = Date.now();
+    const requestId = ++state.reverseRequest;
 
-    state.lastReversePosition = {
+    const requestPosition = {
 
         lat: p.lat,
 
         lon: p.lon
 
     };
-
-
-    const requestId = ++state.reverseRequest;
 
 
     const url = new URL(
@@ -669,6 +738,8 @@ async function reverseGeocode() {
 
             a.cycleway ||
 
+            a.street ||
+
             "Via não identificada";
 
 
@@ -677,17 +748,7 @@ async function reverseGeocode() {
             a.house_number || "";
 
 
-        const district =
-
-            a.suburb ||
-
-            a.neighbourhood ||
-
-            a.city_district ||
-
-            a.quarter ||
-
-            "";
+        const district = getDistrict(a);
 
 
         const city =
@@ -700,7 +761,35 @@ async function reverseGeocode() {
 
             a.municipality ||
 
+            a.county ||
+
             "";
+
+
+        /*
+         * Não publica uma resposta muito distante
+         * da posição GPS atual.
+         */
+
+        const currentPosition = state.position;
+
+        if (
+
+            !currentPosition ||
+
+            distanceMeters(
+
+                requestPosition,
+
+                currentPosition
+
+            ) > 100
+
+        ) {
+
+            return;
+
+        }
 
 
         state.address = {
@@ -728,6 +817,13 @@ async function reverseGeocode() {
         };
 
 
+        state.lastReverseAt = Date.now();
+
+        state.lastReversePosition =
+
+            requestPosition;
+
+
         renderPosition();
 
 
@@ -736,6 +832,15 @@ async function reverseGeocode() {
             speakAddress();
 
         }
+
+
+        console.log(
+
+            "Endereço atualizado:",
+
+            state.address
+
+        );
 
 
     } catch (error) {
@@ -750,6 +855,8 @@ async function reverseGeocode() {
 
 
         if (requestId === state.reverseRequest) {
+
+            state.lastReverseAt = Date.now();
 
             setText(
 
@@ -843,18 +950,16 @@ async function searchNearbyPoints() {
     }
 
 
-    state.lastPoiAt = Date.now();
+    const requestId = ++state.poiRequest;
 
-    state.lastPoiPosition = {
+
+    const requestPosition = {
 
         lat: p.lat,
 
         lon: p.lon
 
     };
-
-
-    const requestId = ++state.poiRequest;
 
 
     renderPoiMessage(
@@ -939,6 +1044,27 @@ async function searchNearbyPoints() {
         }
 
 
+        const currentPosition = state.position;
+
+        if (
+
+            !currentPosition ||
+
+            distanceMeters(
+
+                requestPosition,
+
+                currentPosition
+
+            ) > 150
+
+        ) {
+
+            return;
+
+        }
+
+
         const items =
 
             (data.elements || [])
@@ -978,7 +1104,7 @@ async function searchNearbyPoints() {
 
                     distanceMeters(
 
-                        p,
+                        requestPosition,
 
                         { lat, lon }
 
@@ -1022,7 +1148,9 @@ async function searchNearbyPoints() {
 
             .filter(item =>
 
-                item && item.meters <= CONFIG.raioReferencias
+                item &&
+
+                item.meters <= CONFIG.raioReferencias
 
             );
 
@@ -1049,6 +1177,8 @@ async function searchNearbyPoints() {
 
 
         const ul = $("refs");
+
+        if (!ul) return;
 
         ul.replaceChildren();
 
@@ -1101,6 +1231,11 @@ async function searchNearbyPoints() {
             ul.appendChild(li);
 
         });
+
+
+        state.lastPoiAt = Date.now();
+
+        state.lastPoiPosition = requestPosition;
 
 
     } catch (error) {
@@ -1212,7 +1347,11 @@ function onPositionError(error) {
     );
 
 
-    $("gps").classList.add("ruim");
+    const gpsElement = $("gps");
+
+    if (gpsElement) {
+        gpsElement.classList.add("ruim");
+    }
 
 
     setText(
@@ -1735,7 +1874,6 @@ try {
 
 /* =========================================================
    23. WAKE LOCK
-   Evita que a tela apague enquanto suportado.
    ========================================================= */
 
 async function requestWakeLock() {
@@ -1800,7 +1938,7 @@ function initApp() {
 
     console.log(
 
-        "Onde Estou - Apoio V2.0 iniciado."
+        "Onde Estou - Apoio V2.1 iniciado."
 
     );
 
