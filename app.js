@@ -785,6 +785,7 @@ async function searchNearbyPoints() {
         [out:json][timeout:25];
         (
             nwr(around:${CONFIG.raioReferencias},${p.lat},${p.lon})["name"]["amenity"];
+            nwr(around:${CONFIG.raioReferencias},${p.lat},${p.lon})["highway"]["name"];
             nwr(around:${CONFIG.raioReferencias},${p.lat},${p.lon})["name"]["shop"];
             nwr(around:${CONFIG.raioReferencias},${p.lat},${p.lon})["name"]["tourism"];
             nwr(around:${CONFIG.raioReferencias},${p.lat},${p.lon})["name"]["leisure"];
@@ -856,7 +857,8 @@ async function searchNearbyPoints() {
                     )
                 );
 
-                const category =
+                const isRoad = Boolean(element.tags.highway && element.tags.name);
+                const category = isRoad ? "Via" :
                     element.tags.amenity ||
                     element.tags.healthcare ||
                     element.tags.shop ||
@@ -870,7 +872,8 @@ async function searchNearbyPoints() {
                     id: `${element.type}/${element.id}`,
                     name: element.tags.name,
                     meters,
-                    category
+                    category,
+                    isRoad
                 };
             })
             .filter(
@@ -884,7 +887,7 @@ async function searchNearbyPoints() {
                 items.map(item => [item.id, item])
             ).values()
         ]
-            .sort((a, b) => a.meters - b.meters)
+            .sort((a, b) => Number(b.isRoad) - Number(a.isRoad) || a.meters - b.meters)
             .slice(0, 10);
 
         const ul = $("refs");
@@ -922,6 +925,7 @@ async function searchNearbyPoints() {
             distance.textContent = `${item.meters} m`;
 
             li.append(name, distance);
+            if (item.isRoad) li.classList.add("poi-road");
             ul.appendChild(li);
         });
 
